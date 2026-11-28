@@ -34,15 +34,23 @@ import { INITIAL } from '@/components/dsi/console'
 import { getMotion } from '@/components/dsi/prefs'
 import Level3D from './Level3D'
 
-// The opening: the closed DSi turns to face the viewer, then the lid opens, the
-// two overlapping a little so it reads as one movement.
-const TURN_SECONDS = 0.7
-const LID_START = 0.55
-const LID_SECONDS = 0.85
+// The opening: the closed DSi starts with its back to the viewer, rests there a
+// moment, spins half a turn round to face them, and the lid lifts as the spin
+// settles, the two overlapping a little so it reads as one movement.
+const HOLD_SECONDS = 0.3
+const TURN_SECONDS = 1.6
+const LID_START = HOLD_SECONDS + TURN_SECONDS - 0.3
+const LID_SECONDS = 1.0
 const INTRO_SECONDS = LID_START + LID_SECONDS
+// The intro is timed by the frames actually drawn, not the wall clock: a frame
+// longer than this counts as this much, and the first few are not counted, so a
+// slow phone (model, background and shaders all arriving at once) still shows it.
+const MAX_FRAME_SECONDS = 1 / 30
+const WARMUP_FRAMES = 3
 const MAX_YAW = 0.7
 const MAX_PITCH = 0.3
-const INTRO_YAW = 0.6
+// Shut, the DSi faces away: half a turn from the front.
+const INTRO_YAW = Math.PI
 // Shut, the DSi is drawn this much smaller so its turning fits a narrow window too.
 const CLOSED_SCALE = 0.85
 // Where the camera sits, as an angle above the table, and how much of the view
@@ -215,7 +223,11 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, setTopEl, setBott
   const { scene } = useGLTF('/models/dsi.glb', false)
   const { camera, gl } = useThree()
   const pivot = useRef<Group>(null)
-  const start = useRef<number | null>(null)
+  const started = useRef(false)
+  // Frames drawn so far and the intro time they add up to.
+  const frames = useRef(0)
+  const introTime = useRef(0)
+  const pose = useRef({ yaw: 0, lid: 0 })
   const [opened, setOpened] = useState(false)
   // Whether the DSi is moving (the intro, a drag or its ease back), so the contact shadow is only redrawn then.
   const [moving, setMoving] = useState(true)
@@ -364,18 +376,22 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, setTopEl, setBott
     }
   }, [rig, camera, gl])
 
-  useFrame(({ clock }, dt) => {
+  useFrame((_, dt) => {
     const el = pivot.current
     if (!el) return
-    if (start.current === null) {
-      start.current = clock.elapsedTime
+    if (!started.current) {
+      started.current = true
       gl.domElement.dataset.phase = still ? 'open' : 'opening'
     }
-    const elapsed = freeze !== null ? freeze / 1000 : clock.elapsedTime - start.current
+    frames.current++
+    // The first frames hold the starting pose; time only counts once things are drawing.
+    if (frames.current > WARMUP_FRAMES) introTime.current += Math.min(dt, MAX_FRAME_SECONDS)
+    const elapsed = freeze !== null ? freeze / 1000 : introTime.current
     const done = still || elapsed >= INTRO_SECONDS
-    // Turn to face the viewer first, with the lid shut, then lift the lid.
-    const turn = still ? 1 : easeInOut(unit(elapsed / TURN_SECONDS))
+    // Spin round to face the viewer with the lid shut, then lift the lid.
+    const turn = still ? 1 : easeInOut(unit((elapsed - HOLD_SECONDS) / TURN_SECONDS))
     const lid = still ? 1 : easeOutCubic(unit((elapsed - LID_START) / LID_SECONDS))
+    pose.current = { yaw: (1 - turn) * INTRO_YAW, lid }
     if (done && !opened) {
       gl.domElement.dataset.phase = 'open'
       setOpened(true)
@@ -390,7 +406,7 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, setTopEl, setBott
     d.pitch += ((d.active ? d.y : 0) - d.pitch) * k
     const nowMoving = !done || d.active || Math.abs(d.yaw) + Math.abs(d.pitch) > 1e-4
     if (nowMoving !== moving) setMoving(nowMoving)
-    el.rotation.y = (1 - turn) * INTRO_YAW + d.yaw
+    el.rotation.y = pose.current.yaw + d.yaw
     el.rotation.x = d.pitch
     // Shut, the DSi sits where the camera looks; the opening lowers it into its place.
     const shrink = CLOSED_SCALE + (1 - CLOSED_SCALE) * lid
