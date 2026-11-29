@@ -103,6 +103,9 @@ export function createChiptune(initiallyMuted: boolean): Chiptune {
   let ctx: AudioContext | null = null
   let master: GainNode | null = null
   let timer: ReturnType<typeof setInterval> | null = null
+  // Suspends and resumes run one after another, so a quick hide-then-show
+  // can't finish with the context suspended under music that thinks it plays.
+  let queue: Promise<void> = Promise.resolve()
   let muted = initiallyMuted
   let nextStep = 0
   let nextTime = 0
@@ -210,12 +213,18 @@ export function createChiptune(initiallyMuted: boolean): Chiptune {
       g.setValueAtTime(g.value, c.currentTime)
       g.linearRampToValueAtTime(next ? 0 : MASTER, c.currentTime + 0.1)
     },
-    async suspend() {
-      if (ctx && ctx.state === 'running') await ctx.suspend().catch(() => {})
+    suspend() {
+      queue = queue.then(async () => {
+        if (ctx && ctx.state === 'running') await ctx.suspend().catch(() => {})
+      })
+      return queue
     },
-    async resume() {
-      // iOS Safari reports a backgrounded context as 'interrupted', and may refuse resume() without a gesture.
-      if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') await ctx.resume().catch(() => {})
+    resume() {
+      queue = queue.then(async () => {
+        // iOS Safari reports a backgrounded context as 'interrupted', and may refuse resume() without a gesture.
+        if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') await ctx.resume().catch(() => {})
+      })
+      return queue
     },
     dispose() {
       if (timer) clearInterval(timer)
