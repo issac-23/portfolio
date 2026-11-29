@@ -82,9 +82,10 @@ export default function DsiLab() {
         m.stop()
         void m.suspend()
       } else {
-        void m.resume().then(() => {
-          if (litRef.current && document.visibilityState !== 'hidden') m.start()
-        })
+        // Restart the loop now rather than after resume() settles: a browser that
+        // holds the context until the next tap would otherwise leave it off for good.
+        if (litRef.current) m.start()
+        void m.resume()
       }
     }
     document.addEventListener('visibilitychange', onVisibility)
