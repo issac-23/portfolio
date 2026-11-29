@@ -376,6 +376,11 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, setTopEl, setBott
     }
   }, [rig, camera, gl])
 
+  // For the headless checks: the opening's pose, without any drag on top.
+  useEffect(() => {
+    hooks().introPose = () => ({ yaw: pose.current.yaw, lid: pose.current.lid })
+  }, [])
+
   useFrame((_, dt) => {
     const el = pivot.current
     if (!el) return
