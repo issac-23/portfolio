@@ -96,3 +96,66 @@ test('a remembered mute keeps the music silent but the sound effects audible', a
   expect(Number(await read('musicLevel'))).toBeLessThan(0.0001)
   expect((await read('sfxLog')) as string[]).toContain('power')
 })
+
+// Playwright cannot truly hide a headless tab, so fake the Page Visibility API.
+const setVisibility = (page: import('@playwright/test').Page, state: 'hidden' | 'visible') =>
+  page.evaluate((s) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => s })
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => s === 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, state)
+const audioState = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => (window as unknown as { __dsiLab: Lab }).__dsiLab.audioState?.() ?? null)
+const powerOn = async (page: import('@playwright/test').Page) => {
+  const toggle = page.getByRole('button', { name: /^Power (on|off)$/ })
+  await toggle.evaluate((el) => (el as HTMLButtonElement).click())
+  await expect(toggle).toHaveAttribute('aria-label', 'Power off', { timeout: 60_000 })
+}
+
+test('a hidden page pauses the music and suspends the audio, and visible brings it back', async ({ page }) => {
+  await page.goto('/lab/dsi-3d')
+  await ready(page)
+  await powerOn(page)
+  await expect.poll(() => playing(page)).toBe(true)
+  await expect.poll(() => audioState(page)).toBe('running')
+
+  await setVisibility(page, 'hidden')
+  await expect.poll(() => playing(page)).toBe(false)
+  await expect.poll(() => audioState(page)).not.toBe('running')
+
+  await setVisibility(page, 'visible')
+  await expect.poll(() => playing(page)).toBe(true)
+  await expect.poll(() => audioState(page)).toBe('running')
+})
+
+test('a page hidden while the console is off stays silent when it is visible again', async ({ page }) => {
+  await page.goto('/lab/dsi-3d')
+  await ready(page)
+  const toggle = page.getByRole('button', { name: /^Power (on|off)$/ })
+  await powerOn(page)
+  await toggle.evaluate((el) => (el as HTMLButtonElement).click())
+  await expect(toggle).toHaveAttribute('aria-label', 'Power on')
+  await expect.poll(() => playing(page)).toBe(false)
+
+  await setVisibility(page, 'hidden')
+  await setVisibility(page, 'visible')
+  await expect.poll(() => audioState(page)).toBe('running')
+  expect(await playing(page)).toBe(false)
+})
+
+test('a muted console stays silent across hide and show', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('dsi-lab-muted', '1'))
+  await page.goto('/lab/dsi-3d')
+  await ready(page)
+  await powerOn(page)
+  const level = () => page.evaluate(() => (window as unknown as { __dsiLab: Lab }).__dsiLab.musicLevel?.() ?? null)
+
+  await setVisibility(page, 'hidden')
+  await expect.poll(() => playing(page)).toBe(false)
+  await setVisibility(page, 'visible')
+  await expect.poll(() => audioState(page)).toBe('running')
+  await expect(page.getByRole('button', { name: 'Unmute music' })).toBeVisible()
+  // Give a restarted loop time to ramp its gain, then check it is still silent.
+  await page.waitForTimeout(500)
+  expect(Number(await level())).toBeLessThan(0.0001)
+})
