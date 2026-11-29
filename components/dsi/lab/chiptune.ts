@@ -85,6 +85,10 @@ export interface Chiptune {
   playing(): boolean
   /** Mute or unmute the music only. Safe before `start()`. The context keeps running. */
   setMuted(muted: boolean): void
+  /** Suspends the context while the page is hidden, to save battery. Never rejects. */
+  suspend(): Promise<void>
+  /** Resumes a suspended or interrupted context. Never rejects; if the browser wants a gesture the next call from one works. */
+  resume(): Promise<void>
   /** Stops the loop and closes the context. */
   dispose(): void
   /** The context's state, or null before `start()`. For tests. */
@@ -205,6 +209,13 @@ export function createChiptune(initiallyMuted: boolean): Chiptune {
       g.cancelScheduledValues(c.currentTime)
       g.setValueAtTime(g.value, c.currentTime)
       g.linearRampToValueAtTime(next ? 0 : MASTER, c.currentTime + 0.1)
+    },
+    async suspend() {
+      if (ctx && ctx.state === 'running') await ctx.suspend().catch(() => {})
+    },
+    async resume() {
+      // iOS Safari reports a backgrounded context as 'interrupted', and may refuse resume() without a gesture.
+      if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') await ctx.resume().catch(() => {})
     },
     dispose() {
       if (timer) clearInterval(timer)

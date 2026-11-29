@@ -56,6 +56,8 @@ export default function DsiLab() {
   const [webgl, setWebgl] = useState<boolean | null>(null)
   useEffect(() => setWebgl(hasWebGL()), [])
   const mutedRef = useRef(false)
+  const litRef = useRef(false)
+  litRef.current = lit
   const power = useRef<() => void>(() => {})
   const music = useRef<Chiptune | null>(null)
   const sfx = useRef<ReturnType<typeof createSfx> | null>(null)
@@ -70,8 +72,25 @@ export default function DsiLab() {
     w.__dsiLab = { ...w.__dsiLab, audioState: () => music.current?.state() ?? null, sfxLog: () => sfx.current?.log() ?? [], musicPlaying: () => music.current?.playing() ?? false, musicLevel: () => music.current?.level() ?? null }
     const stop = () => music.current?.dispose()
     window.addEventListener('pagehide', stop)
+    // A hidden page (screen off, another app in front) plays nothing. Coming back
+    // restarts the music only if the console is still on; a muted choice stays
+    // muted because the music's gain, not this handler, carries it.
+    const onVisibility = () => {
+      const m = music.current
+      if (!m) return
+      if (document.visibilityState === 'hidden') {
+        m.stop()
+        void m.suspend()
+      } else {
+        void m.resume().then(() => {
+          if (litRef.current && document.visibilityState !== 'hidden') m.start()
+        })
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
     return () => {
       window.removeEventListener('pagehide', stop)
+      document.removeEventListener('visibilitychange', onVisibility)
       stop()
       music.current = null
     }
@@ -86,6 +105,9 @@ export default function DsiLab() {
       music.current.start()
       music.current.stop()
     }
+    // After a background stay the browser may have left the context suspended;
+    // this press is the gesture that lets it run again.
+    void music.current.resume()
     cue('power')
     power.current()
   }, [cue])
