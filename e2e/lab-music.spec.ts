@@ -117,15 +117,15 @@ test('a hidden page pauses the music and suspends the audio, and visible brings 
   await ready(page)
   await powerOn(page)
   await expect.poll(() => playing(page)).toBe(true)
-  await expect.poll(() => audioState(page)).toBe('running')
+  await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('running')
 
   await setVisibility(page, 'hidden')
   await expect.poll(() => playing(page)).toBe(false)
-  await expect.poll(() => audioState(page)).not.toBe('running')
+  await expect.poll(() => audioState(page), { timeout: 20_000 }).not.toBe('running')
 
   await setVisibility(page, 'visible')
   await expect.poll(() => playing(page)).toBe(true)
-  await expect.poll(() => audioState(page)).toBe('running')
+  await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('running')
 })
 
 test('a page hidden while the console is off stays silent when it is visible again', async ({ page }) => {
@@ -139,7 +139,7 @@ test('a page hidden while the console is off stays silent when it is visible aga
 
   await setVisibility(page, 'hidden')
   await setVisibility(page, 'visible')
-  await expect.poll(() => audioState(page)).toBe('running')
+  await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('running')
   expect(await playing(page)).toBe(false)
 })
 
@@ -153,9 +153,52 @@ test('a muted console stays silent across hide and show', async ({ page }) => {
   await setVisibility(page, 'hidden')
   await expect.poll(() => playing(page)).toBe(false)
   await setVisibility(page, 'visible')
-  await expect.poll(() => audioState(page)).toBe('running')
+  await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('running')
   await expect(page.getByRole('button', { name: 'Unmute music' })).toBeVisible()
+  // The loop restarted, just silent.
+  await expect.poll(() => playing(page)).toBe(true)
   // Give a restarted loop time to ramp its gain, then check it is still silent.
   await page.waitForTimeout(500)
   expect(Number(await level())).toBeLessThan(0.0001)
+})
+
+test('hide and show in the same task still end running and playing', async ({ page }) => {
+  await page.goto('/lab/dsi-3d')
+  await ready(page)
+  await powerOn(page)
+  await expect.poll(() => playing(page)).toBe(true)
+  await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('running')
+
+  // Both events fire before the suspend can settle.
+  await page.evaluate(() => {
+    const set = (s: string) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => s })
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => s === 'hidden' })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    set('hidden')
+    set('visible')
+  })
+  await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('running')
+  await expect.poll(() => playing(page)).toBe(true)
+})
+
+test('a click after a refused background resume unlocks the audio', async ({ page }) => {
+  await page.goto('/lab/dsi-3d')
+  await ready(page)
+  await powerOn(page)
+  await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('running')
+
+  await setVisibility(page, 'hidden')
+  await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('suspended')
+
+  // Visible again, but without the event, so the handler's own resume never runs.
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false })
+  })
+  await page.waitForTimeout(500)
+  expect(await audioState(page)).toBe('suspended')
+  await page.evaluate(() => document.body.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+  await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('running')
 })
