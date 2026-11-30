@@ -71,7 +71,21 @@ export default function DsiLab() {
     const w = window as unknown as { __dsiLab?: Record<string, unknown> }
     w.__dsiLab = { ...w.__dsiLab, audioState: () => music.current?.state() ?? null, sfxLog: () => sfx.current?.log() ?? [], musicPlaying: () => music.current?.playing() ?? false, musicLevel: () => music.current?.level() ?? null }
     const stop = () => music.current?.dispose()
-    window.addEventListener('pagehide', stop)
+    // Drop the disposed music too, so a bfcache restore can't restart it without a
+    // gesture; the next POWER press builds a fresh one.
+    const onPageHide = () => {
+      stop()
+      music.current = null
+    }
+    window.addEventListener('pagehide', onPageHide)
+    // If the browser refused the background resume, the console is lit but silent.
+    // Any later touch, click or key press is a gesture that can unlock the context
+    // (on iOS only touchend counts).
+    const gestures = ['touchend', 'click', 'keydown'] as const
+    const unlock = () => {
+      if (document.visibilityState === 'visible') music.current?.unlock()
+    }
+    for (const g of gestures) document.addEventListener(g, unlock, true)
     // A hidden page (screen off, another app in front) plays nothing. Coming back
     // restarts the music only if the console is still on; a muted choice stays
     // muted because the music's gain, not this handler, carries it.
@@ -90,8 +104,9 @@ export default function DsiLab() {
     }
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
-      window.removeEventListener('pagehide', stop)
+      window.removeEventListener('pagehide', onPageHide)
       document.removeEventListener('visibilitychange', onVisibility)
+      for (const g of gestures) document.removeEventListener(g, unlock, true)
       stop()
       music.current = null
     }
@@ -107,8 +122,8 @@ export default function DsiLab() {
       music.current.stop()
     }
     // After a background stay the browser may have left the context suspended;
-    // this press is the gesture that lets it run again.
-    void music.current.resume()
+    // this press is the gesture that lets it run again, so resume right here.
+    music.current.unlock()
     cue('power')
     power.current()
   }, [cue])
