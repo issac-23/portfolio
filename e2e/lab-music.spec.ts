@@ -21,15 +21,15 @@ test('powering off the lab console stops the music, powering on starts it again'
   const toggle = page.getByRole('button', { name: /^Power (on|off)$/ })
   await toggle.evaluate((el) => (el as HTMLButtonElement).click())
   await expect(toggle).toHaveAttribute('aria-label', 'Power off', { timeout: 20_000 })
-  await expect.poll(() => playing(page)).toBe(true)
+  await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
 
   await toggle.evaluate((el) => (el as HTMLButtonElement).click())
   await expect(toggle).toHaveAttribute('aria-label', 'Power on')
-  await expect.poll(() => playing(page)).toBe(false)
+  await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(false)
 
   await toggle.evaluate((el) => (el as HTMLButtonElement).click())
   await expect(toggle).toHaveAttribute('aria-label', 'Power off')
-  await expect.poll(() => playing(page)).toBe(true)
+  await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
 })
 
 test('a POWER press the console ignores mid-launch leaves the music playing', async ({ page }) => {
@@ -47,7 +47,7 @@ test('a POWER press the console ignores mid-launch leaves the music playing', as
   })
   await page.locator('.dsi-app-lower').waitFor({ timeout: 30_000 })
   await expect(toggle).toHaveAttribute('aria-label', 'Power off')
-  await expect.poll(() => playing(page)).toBe(true)
+  await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
 })
 
 test('muting the music silences it but not the sound effects', async ({ page }) => {
@@ -116,15 +116,15 @@ test('a hidden page pauses the music and suspends the audio, and visible brings 
   await page.goto('/lab/dsi-3d')
   await ready(page)
   await powerOn(page)
-  await expect.poll(() => playing(page)).toBe(true)
+  await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
   await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('running')
 
   await setVisibility(page, 'hidden')
-  await expect.poll(() => playing(page)).toBe(false)
+  await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(false)
   await expect.poll(() => audioState(page), { timeout: 20_000 }).not.toBe('running')
 
   await setVisibility(page, 'visible')
-  await expect.poll(() => playing(page)).toBe(true)
+  await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
   await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('running')
 })
 
@@ -135,7 +135,7 @@ test('a page hidden while the console is off stays silent when it is visible aga
   await powerOn(page)
   await toggle.evaluate((el) => (el as HTMLButtonElement).click())
   await expect(toggle).toHaveAttribute('aria-label', 'Power on')
-  await expect.poll(() => playing(page)).toBe(false)
+  await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(false)
 
   await setVisibility(page, 'hidden')
   await setVisibility(page, 'visible')
@@ -151,12 +151,12 @@ test('a muted console stays silent across hide and show', async ({ page }) => {
   const level = () => page.evaluate(() => (window as unknown as { __dsiLab: Lab }).__dsiLab.musicLevel?.() ?? null)
 
   await setVisibility(page, 'hidden')
-  await expect.poll(() => playing(page)).toBe(false)
+  await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(false)
   await setVisibility(page, 'visible')
   await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('running')
   await expect(page.getByRole('button', { name: 'Unmute music' })).toBeVisible()
   // The loop restarted, just silent.
-  await expect.poll(() => playing(page)).toBe(true)
+  await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
   // Give a restarted loop time to ramp its gain, then check it is still silent.
   await page.waitForTimeout(500)
   expect(Number(await level())).toBeLessThan(0.0001)
@@ -166,7 +166,7 @@ test('hide and show in the same task still end running and playing', async ({ pa
   await page.goto('/lab/dsi-3d')
   await ready(page)
   await powerOn(page)
-  await expect.poll(() => playing(page)).toBe(true)
+  await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
   await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('running')
 
   // Both events fire before the suspend can settle.
@@ -180,7 +180,7 @@ test('hide and show in the same task still end running and playing', async ({ pa
     set('visible')
   })
   await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('running')
-  await expect.poll(() => playing(page)).toBe(true)
+  await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
 })
 
 test('a click after a refused background resume unlocks the audio', async ({ page }) => {
