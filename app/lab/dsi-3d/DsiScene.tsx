@@ -215,11 +215,12 @@ interface DeviceBits {
   freeze: number | null
   onPress: () => void
   onOpened: () => void
+  registerSkip: (skip: () => void) => void
   setTopEl: (el: HTMLDivElement | null) => void
   setBottomEl: (el: HTMLDivElement | null) => void
 }
 
-function Device({ drag, still, lit, freeze, onPress, onOpened, setTopEl, setBottomEl }: DeviceBits) {
+function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, setTopEl, setBottomEl }: DeviceBits) {
   const { scene } = useGLTF('/models/dsi.glb', false)
   const { camera, gl } = useThree()
   const pivot = useRef<Group>(null)
@@ -229,6 +230,10 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, setTopEl, setBott
   const introTime = useRef(0)
   const pose = useRef({ yaw: 0, lid: 0 })
   const [opened, setOpened] = useState(false)
+  // The intro's end happens once, however many frames run before React commits `opened`.
+  const openedRef = useRef(false)
+  // Set when POWER is pressed mid-intro: the intro is over at once.
+  const skipped = useRef(false)
   // Whether the DSi is moving (the intro, a drag or its ease back), so the contact shadow is only redrawn then.
   const [moving, setMoving] = useState(true)
   const hovering = useRef(false)
@@ -376,6 +381,26 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, setTopEl, setBott
     }
   }, [rig, camera, gl])
 
+  // The intro's end: the phase, the screens and the page's callback, once.
+  const reveal = () => {
+    if (openedRef.current) return
+    openedRef.current = true
+    gl.domElement.dataset.phase = 'open'
+    setOpened(true)
+    onOpened()
+  }
+  // POWER pressed mid-intro finishes it at once: facing front, lid up, the page told.
+  const skipIntro = () => {
+    if (openedRef.current) return
+    skipped.current = true
+    pose.current = { yaw: 0, lid: 1 }
+    setOpen(1)
+    reveal()
+  }
+  const skipRef = useRef(skipIntro)
+  skipRef.current = skipIntro
+  useEffect(() => registerSkip(() => skipRef.current()), [registerSkip])
+
   // For the headless checks: the opening's pose, without any drag on top.
   useEffect(() => {
     hooks().introPose = () => ({ yaw: pose.current.yaw, lid: pose.current.lid })
@@ -386,22 +411,20 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, setTopEl, setBott
     if (!el) return
     if (!started.current) {
       started.current = true
-      gl.domElement.dataset.phase = still ? 'open' : 'opening'
+      gl.domElement.dataset.phase = still || openedRef.current ? 'open' : 'opening'
     }
+    // The console is already on (POWER came before the model was ready to be skipped): no shut, backwards opening behind a lit screen.
+    if (lit && !openedRef.current) skipIntro()
     frames.current++
     // The first frames hold the starting pose; time only counts once things are drawing.
     if (frames.current > WARMUP_FRAMES) introTime.current += Math.min(dt, MAX_FRAME_SECONDS)
-    const elapsed = freeze !== null ? freeze / 1000 : introTime.current
+    const elapsed = skipped.current ? INTRO_SECONDS : freeze !== null ? freeze / 1000 : introTime.current
     const done = still || elapsed >= INTRO_SECONDS
     // Spin round to face the viewer with the lid shut, then lift the lid.
     const turn = still ? 1 : easeInOut(unit((elapsed - HOLD_SECONDS) / TURN_SECONDS))
     const lid = still ? 1 : easeOutCubic(unit((elapsed - LID_START) / LID_SECONDS))
     pose.current = { yaw: (1 - turn) * INTRO_YAW, lid }
-    if (done && !opened) {
-      gl.domElement.dataset.phase = 'open'
-      setOpened(true)
-      onOpened()
-    }
+    if (done) reveal()
     setOpen(lid)
 
     // Drag offsets ease back to rest when the pointer lets go.
@@ -420,6 +443,9 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, setTopEl, setBott
   })
 
   const isPower = (o: Object3D) => o.name === 'PowerHit' || o.name === 'Power_button'
+  // The invisible hit sphere is raycast even through a shut lid or the back, so
+  // the button only counts once the intro is over and it is what the ray meets first.
+  const onButton = (e: ThreeEvent<PointerEvent | MouseEvent>) => openedRef.current && !!e.intersections[0] && isPower(e.intersections[0].object)
   const hover = (on: boolean) => {
     if (hovering.current === on) return
     hovering.current = on
@@ -436,11 +462,12 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, setTopEl, setBott
       <primitive
         object={scene}
         position={[-rig.center.x, -rig.center.y, -rig.center.z]}
-        onPointerOver={(e: ThreeEvent<PointerEvent>) => isPower(e.object) && hover(true)}
+        onPointerOver={(e: ThreeEvent<PointerEvent>) => onButton(e) && hover(true)}
+        onPointerMove={(e: ThreeEvent<PointerEvent>) => hover(onButton(e))}
         onPointerOut={(e: ThreeEvent<PointerEvent>) => isPower(e.object) && hover(false)}
         onClick={(e: ThreeEvent<MouseEvent>) => {
           // A drag that happens to end on the button is not a press.
-          if (isPower(e.object) && e.delta < 5) {
+          if (onButton(e) && e.delta < 5) {
             e.stopPropagation()
             onPress()
           }
@@ -542,9 +569,11 @@ export interface DsiSceneProps {
   onCue: (cue: Cue) => void
   /** The lid finished opening. */
   onOpened: () => void
+  /** Hands the page a way to finish the opening at once. */
+  registerSkip: (skip: () => void) => void
 }
 
-export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpened }: DsiSceneProps) {
+export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpened, registerSkip }: DsiSceneProps) {
   const drag = useRef<Drag>({ active: false, id: -1, x: 0, y: 0, yaw: 0, pitch: 0 })
   const origin = useRef({ x: 0, y: 0 })
   const still = useMemo(() => wantsStill(), [])
@@ -625,6 +654,7 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
           freeze={freeze}
           onPress={onPress}
           onOpened={onOpened}
+          registerSkip={registerSkip}
           setTopEl={setTopEl}
           setBottomEl={setBottomEl}
         />

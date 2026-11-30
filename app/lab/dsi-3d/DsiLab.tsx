@@ -57,6 +57,7 @@ export default function DsiLab() {
   useEffect(() => setWebgl(hasWebGL()), [])
   const mutedRef = useRef(false)
   const power = useRef<() => void>(() => {})
+  const skipIntro = useRef<() => void>(() => {})
   const music = useRef<Chiptune | null>(null)
   const sfx = useRef<ReturnType<typeof createSfx> | null>(null)
   if (!sfx.current) sfx.current = createSfx(() => music.current?.context() ?? null)
@@ -86,6 +87,8 @@ export default function DsiLab() {
       music.current.start()
       music.current.stop()
     }
+    // A press during the opening ends it first, so the console never comes on shut and facing away.
+    skipIntro.current()
     cue('power')
     power.current()
   }, [cue])
@@ -104,6 +107,13 @@ export default function DsiLab() {
 
   const register = useCallback((fn: () => void) => {
     power.current = fn
+    // For tests: a press from here on reaches the console.
+    const w = window as unknown as { __dsiLab?: Record<string, unknown> }
+    w.__dsiLab = { ...w.__dsiLab, powerReady: true }
+  }, [])
+
+  const registerSkip = useCallback((fn: () => void) => {
+    skipIntro.current = fn
   }, [])
 
   const toggleMute = () => {
@@ -147,7 +157,7 @@ export default function DsiLab() {
           </p>
         </div>
       ) : webgl ? (
-        <DsiScene onPress={press} register={register} onLit={setLit} lit={lit} onCue={cue} onOpened={onOpened} />
+        <DsiScene onPress={press} register={register} onLit={setLit} lit={lit} onCue={cue} onOpened={onOpened} registerSkip={registerSkip} />
       ) : null}
 
       {webgl !== false && (
