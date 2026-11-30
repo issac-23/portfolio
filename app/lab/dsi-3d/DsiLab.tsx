@@ -115,6 +115,14 @@ export default function DsiLab() {
   const registerSkip = useCallback((fn: () => void) => {
     skipIntro.current = fn
   }, [])
+  // The test flag follows the live scene, so a visit after navigating back starts unwired.
+  useEffect(
+    () => () => {
+      const w = window as unknown as { __dsiLab?: Record<string, unknown> }
+      if (w.__dsiLab) w.__dsiLab.powerReady = false
+    },
+    [],
+  )
 
   const toggleMute = () => {
     const next = !mutedRef.current

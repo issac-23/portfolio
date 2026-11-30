@@ -93,3 +93,16 @@ test('POWER pressed as soon as the button exists, before the scene has drawn, st
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
   await expect(power).toHaveAttribute('aria-label', 'Power off')
 })
+
+test('with reduced motion the DSi is already open and facing front, with the hint', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/lab/dsi-3d')
+  await page.waitForFunction(() => !!document.querySelector('canvas')?.dataset.phase, null, { timeout: 60_000 })
+  // No spin to watch: the very first frame is already the open pose.
+  expect(await phase(page)).toBe('open')
+  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __dsiLab?: Lab }).__dsiLab?.introPose), { timeout: 30_000 }).toBe('function')
+  const p = await pose(page)
+  expect(p.yaw).toBeCloseTo(0, 3)
+  expect(p.lid).toBeCloseTo(1, 3)
+  await expect(page.getByText('Press POWER')).toBeVisible({ timeout: 60_000 })
+})
