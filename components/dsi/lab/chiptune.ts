@@ -200,6 +200,7 @@ export function createChiptune(initiallyMuted: boolean): Chiptune {
       if (!Ctor) return
       ctx = new Ctor()
       // A suspend that settled after the queued resume would leave the console lit but silent.
+      // A quick hide then show can also land here for its own suspend; the extra resume is a no-op.
       ctx.addEventListener('statechange', () => {
         if (wanted && ctx && (ctx.state === 'suspended' || ctx.state === 'interrupted')) void resumeQueued()
       })

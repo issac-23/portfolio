@@ -57,7 +57,6 @@ export default function DsiLab() {
   useEffect(() => setWebgl(hasWebGL()), [])
   const mutedRef = useRef(false)
   const litRef = useRef(false)
-  litRef.current = lit
   const power = useRef<() => void>(() => {})
   const music = useRef<Chiptune | null>(null)
   const sfx = useRef<ReturnType<typeof createSfx> | null>(null)
@@ -131,6 +130,7 @@ export default function DsiLab() {
   // The music follows the console, not the press: POWER is ignored while an
   // app launches or returns, and does nothing before the scene has loaded.
   useEffect(() => {
+    litRef.current = lit
     if (lit) music.current?.start()
     else music.current?.stop()
   }, [lit])

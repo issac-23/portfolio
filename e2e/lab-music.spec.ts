@@ -202,3 +202,17 @@ test('a click after a refused background resume unlocks the audio', async ({ pag
   await page.evaluate(() => document.body.dispatchEvent(new MouseEvent('click', { bubbles: true })))
   await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('running')
 })
+
+test('pagehide drops the music, and the next POWER press builds a fresh one', async ({ page }) => {
+  await page.goto('/lab/dsi-3d')
+  await ready(page)
+  await powerOn(page)
+  await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('running')
+
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  await expect.poll(() => audioState(page), { timeout: 20_000 }).toBeNull()
+
+  const toggle = page.getByRole('button', { name: /^Power (on|off)$/ })
+  await toggle.evaluate((el) => (el as HTMLButtonElement).click())
+  await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('running')
+})
