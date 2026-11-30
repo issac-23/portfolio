@@ -61,3 +61,35 @@ test('the intro ends open, facing front, and only then shows the hint', async ({
   expect(sawYawBetween).toBe(true)
   await expect(hint).toBeVisible({ timeout: 60_000 })
 })
+
+test('POWER pressed during the intro ends it at once, facing front and open, and the console comes on', async ({ page }) => {
+  // Frozen at 0 ms the intro would never end by itself: only the press can finish it.
+  await page.goto('/lab/dsi-3d?freeze=0')
+  await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'opening', null, { timeout: 60_000 })
+  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __dsiLab?: Lab }).__dsiLab?.introPose), { timeout: 30_000 }).toBe('function')
+  const power = page.getByRole('button', { name: /^Power (on|off)$/ })
+  await expect(power).toHaveAttribute('aria-label', 'Power on')
+  await power.evaluate(el => (el as HTMLButtonElement).click())
+  await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 60_000 })
+  await expect(power).toHaveAttribute('aria-label', 'Power off', { timeout: 60_000 })
+  await expect
+    .poll(async () => {
+      const p = await pose(page)
+      return [Math.abs(p.yaw) < 1e-3, Math.abs(p.lid - 1) < 1e-3]
+    })
+    .toEqual([true, true])
+  // Lit already, so the hint has no reason to show.
+  await expect(page.getByText('Press POWER')).toHaveCount(0)
+})
+
+test('POWER pressed as soon as the button exists, before the scene has drawn, still ends open and lit', async ({ page }) => {
+  await page.goto('/lab/dsi-3d')
+  const power = page.getByRole('button', { name: /^Power (on|off)$/ })
+  await power.waitFor({ state: 'attached', timeout: 60_000 })
+  // Wait until a press can reach the console, then press exactly once.
+  await page.waitForFunction(() => (window as unknown as { __dsiLab?: { powerReady?: boolean } }).__dsiLab?.powerReady === true, null, { timeout: 120_000 })
+  expect(await phase(page), 'the opening had already finished, so this press would not land mid-intro').not.toBe('open')
+  await power.evaluate(el => (el as HTMLButtonElement).click())
+  await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
+  await expect(power).toHaveAttribute('aria-label', 'Power off')
+})
