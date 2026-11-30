@@ -11,6 +11,8 @@ type Lab = { powerPoint?: () => { x: number; y: number } | null }
 test('the Press POWER hint shows while the console is off and goes once it is on', async ({ page }) => {
   await page.goto('/lab/dsi-3d')
   const hint = page.getByTestId('power-hint')
+  // The opening is slow under software GL; the hint only follows it.
+  await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
   // It waits for the lid to be up, then shows, pointing at the button.
   // (The wrapper has no box of its own, so it is the label that is looked at.)
   await expect(hint.getByText('Press POWER')).toBeVisible({ timeout: 60_000 })
