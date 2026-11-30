@@ -55,7 +55,7 @@ const INTRO_YAW = Math.PI
 const CLOSED_SCALE = 0.85
 // Where the camera sits, as an angle above the table, and how much of the view
 // the open model may fill (NDC, 1 is the edge). The bottom edge leaves room for the credit line.
-const CAMERA_ELEVATION = 0.7
+const CAMERA_ELEVATION = 0.95
 const FILL_X = 0.97
 const FILL_Y = 0.9
 // The live screens are laid out at this many CSS px and scaled onto the model.
