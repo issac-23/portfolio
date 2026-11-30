@@ -89,6 +89,8 @@ export interface Chiptune {
   suspend(): Promise<void>
   /** Resumes a suspended or interrupted context. Never rejects; if the browser wants a gesture the next call from one works. */
   resume(): Promise<void>
+  /** Calls the context's resume() at once, outside the queue, so it runs inside the user gesture that called it. */
+  unlock(): void
   /** Stops the loop and closes the context. */
   dispose(): void
   /** The context's state, or null before `start()`. For tests. */
@@ -106,9 +108,25 @@ export function createChiptune(initiallyMuted: boolean): Chiptune {
   // Suspends and resumes run one after another, so a quick hide-then-show
   // can't finish with the context suspended under music that thinks it plays.
   let queue: Promise<void> = Promise.resolve()
+  // A suspend or resume the browser never settles (WebKit can do this) must not block the queue.
+  const STEP_TIMEOUT_MS = 1000
+  const within = (p: Promise<unknown>) =>
+    Promise.race([p.catch(() => {}), new Promise<void>((done) => setTimeout(done, STEP_TIMEOUT_MS))])
+  // True from a resume or unlock until the next suspend: the context should be running.
+  let wanted = false
   let muted = initiallyMuted
   let nextStep = 0
   let nextTime = 0
+
+  function resumeQueued() {
+    wanted = true
+    queue = queue.then(async () => {
+      // iOS Safari reports a backgrounded context as 'interrupted', and may refuse resume() without a gesture.
+      // Not gated on state: a suspend that timed out may not have shown in state yet, and resume() on a running context is a no-op.
+      if (ctx && ctx.state !== 'closed') await within(ctx.resume())
+    })
+    return queue
+  }
 
   function pulse(c: AudioContext, duty: number) {
     const n = 32
@@ -181,6 +199,10 @@ export function createChiptune(initiallyMuted: boolean): Chiptune {
       const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
       if (!Ctor) return
       ctx = new Ctor()
+      // A suspend that settled after the queued resume would leave the console lit but silent.
+      ctx.addEventListener('statechange', () => {
+        if (wanted && ctx && (ctx.state === 'suspended' || ctx.state === 'interrupted')) void resumeQueued()
+      })
       master = ctx.createGain()
       master.gain.value = 0
       master.connect(ctx.destination)
@@ -214,17 +236,17 @@ export function createChiptune(initiallyMuted: boolean): Chiptune {
       g.linearRampToValueAtTime(next ? 0 : MASTER, c.currentTime + 0.1)
     },
     suspend() {
+      wanted = false
       queue = queue.then(async () => {
-        if (ctx && ctx.state === 'running') await ctx.suspend().catch(() => {})
+        if (ctx && ctx.state === 'running') await within(ctx.suspend())
       })
       return queue
     },
-    resume() {
-      queue = queue.then(async () => {
-        // iOS Safari reports a backgrounded context as 'interrupted', and may refuse resume() without a gesture.
-        if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') await ctx.resume().catch(() => {})
-      })
-      return queue
+    resume: resumeQueued,
+    unlock() {
+      wanted = true
+      // Not gated on 'running': a suspend still pending reads 'running', and this gesture must still resume.
+      if (ctx && ctx.state !== 'closed') ctx.resume().catch(() => {})
     },
     dispose() {
       if (timer) clearInterval(timer)
