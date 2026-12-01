@@ -80,10 +80,19 @@ export default function DsiLab() {
     window.addEventListener('pagehide', onPageHide)
     // If the browser refused the background resume, the console is lit but silent.
     // Any later touch, click or key press is a gesture that can unlock the context
-    // (on iOS only touchend counts).
+    // (on iOS only touchend counts). A page restored from the back/forward cache
+    // comes back lit with its music dropped by pagehide, so that same gesture
+    // builds fresh music and starts the loop (an Escape-style key that is not a
+    // user activation leaves it suspended until the next real tap), without
+    // switching the console off.
     const gestures = ['touchend', 'click', 'keydown'] as const
     const unlock = () => {
-      if (document.visibilityState === 'visible') music.current?.unlock()
+      if (document.visibilityState !== 'visible') return
+      if (!music.current && litRef.current) {
+        music.current = createChiptune(mutedRef.current)
+        music.current.start()
+      }
+      music.current?.unlock()
     }
     for (const g of gestures) document.addEventListener(g, unlock, true)
     // A hidden page (screen off, another app in front) plays nothing. Coming back
