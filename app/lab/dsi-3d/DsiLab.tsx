@@ -58,6 +58,7 @@ export default function DsiLab() {
   const mutedRef = useRef(false)
   const litRef = useRef(false)
   const power = useRef<() => void>(() => {})
+  const skipIntro = useRef<() => void>(() => {})
   const music = useRef<Chiptune | null>(null)
   const sfx = useRef<ReturnType<typeof createSfx> | null>(null)
   if (!sfx.current) sfx.current = createSfx(() => music.current?.context() ?? null)
@@ -120,6 +121,8 @@ export default function DsiLab() {
       music.current.start()
       music.current.stop()
     }
+    // A press during the opening ends it first, so the console never comes on shut and facing away.
+    skipIntro.current()
     // After a background stay the browser may have left the context suspended;
     // this press is the gesture that lets it run again, so resume right here.
     music.current.unlock()
@@ -142,7 +145,22 @@ export default function DsiLab() {
 
   const register = useCallback((fn: () => void) => {
     power.current = fn
+    // For tests: a press from here on reaches the console.
+    const w = window as unknown as { __dsiLab?: Record<string, unknown> }
+    w.__dsiLab = { ...w.__dsiLab, powerReady: true }
   }, [])
+
+  const registerSkip = useCallback((fn: () => void) => {
+    skipIntro.current = fn
+  }, [])
+  // The test flag follows the live scene, so a visit after navigating back starts unwired.
+  useEffect(
+    () => () => {
+      const w = window as unknown as { __dsiLab?: Record<string, unknown> }
+      if (w.__dsiLab) w.__dsiLab.powerReady = false
+    },
+    [],
+  )
 
   const toggleMute = () => {
     const next = !mutedRef.current
@@ -185,7 +203,7 @@ export default function DsiLab() {
           </p>
         </div>
       ) : webgl ? (
-        <DsiScene onPress={press} register={register} onLit={setLit} lit={lit} onCue={cue} onOpened={onOpened} />
+        <DsiScene onPress={press} register={register} onLit={setLit} lit={lit} onCue={cue} onOpened={onOpened} registerSkip={registerSkip} />
       ) : null}
 
       {webgl !== false && (

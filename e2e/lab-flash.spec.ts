@@ -33,6 +33,8 @@ test('a launch in the 3D lab flashes both screens', async ({ page }) => {
   // press of the screen-reader power button, which ends in the same press as
   // the 3D one: repeating it while the console boots would turn it off again.
   await page.waitForFunction(() => '__dsiLab' in window, null, { timeout: 30_000 })
+  // The screens appear once the opening (spin, then lid) is over; under software GL that takes a while.
+  await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
   const power = page.getByRole('button', { name: /^Power (on|off)$/ })
   await power.evaluate(el => (el as HTMLButtonElement).click())
   await expect(power).toHaveAttribute('aria-label', 'Power off', { timeout: 20_000 })

@@ -10,7 +10,7 @@ const playing = (page: import('@playwright/test').Page) =>
 // the 3D scene has loaded and drawn its screens.
 const ready = async (page: import('@playwright/test').Page) => {
   await page.waitForFunction(() => typeof (window as unknown as { __dsiLab?: Lab }).__dsiLab?.musicPlaying === 'function')
-  await page.locator('.dsi-device').first().waitFor({ state: 'attached', timeout: 30_000 })
+  await page.locator('.dsi-device').first().waitFor({ state: 'attached', timeout: 120_000 })
 }
 
 test('powering off the lab console stops the music, powering on starts it again', async ({ page }) => {

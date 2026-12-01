@@ -18,6 +18,8 @@ async function openLabApp(page: Page, app: AppName) {
   await page.goto('/lab/dsi-3d')
   // The scene loads in the browser only; Enter before anything has focus is POWER.
   await expect.poll(() => page.evaluate(() => !!document.querySelector('canvas') && !!(window as unknown as { __dsiLab?: unknown }).__dsiLab), { timeout: 30_000 }).toBe(true)
+  // The screens appear once the opening (spin, then lid) is over; under software GL that takes a while.
+  await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
   await page.keyboard.press('Enter')
   await page.locator('.dsi-rail[data-ready]').waitFor({ state: 'attached', timeout: 30_000 })
   await expect.poll(() => page.evaluate(() => document.querySelector('.dsi-slot[aria-current="true"]') !== null), { timeout: 30_000 }).toBe(true)

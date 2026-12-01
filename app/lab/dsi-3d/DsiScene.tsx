@@ -34,20 +34,28 @@ import { INITIAL } from '@/components/dsi/console'
 import { getMotion } from '@/components/dsi/prefs'
 import Level3D from './Level3D'
 
-// The opening: the closed DSi turns to face the viewer, then the lid opens, the
-// two overlapping a little so it reads as one movement.
-const TURN_SECONDS = 0.7
-const LID_START = 0.55
-const LID_SECONDS = 0.85
+// The opening: the closed DSi starts with its back to the viewer, rests there a
+// moment, spins half a turn round to face them, and the lid lifts as the spin
+// settles, the two overlapping a little so it reads as one movement.
+const HOLD_SECONDS = 0.3
+const TURN_SECONDS = 1.6
+const LID_START = HOLD_SECONDS + TURN_SECONDS - 0.3
+const LID_SECONDS = 1.0
 const INTRO_SECONDS = LID_START + LID_SECONDS
+// The intro is timed by the frames actually drawn, not the wall clock: a frame
+// longer than this counts as this much, and the first few are not counted, so a
+// slow phone (model, background and shaders all arriving at once) still shows it.
+const MAX_FRAME_SECONDS = 1 / 30
+const WARMUP_FRAMES = 3
 const MAX_YAW = 0.7
 const MAX_PITCH = 0.3
-const INTRO_YAW = 0.6
+// Shut, the DSi faces away: half a turn from the front.
+const INTRO_YAW = Math.PI
 // Shut, the DSi is drawn this much smaller so its turning fits a narrow window too.
 const CLOSED_SCALE = 0.85
 // Where the camera sits, as an angle above the table, and how much of the view
 // the open model may fill (NDC, 1 is the edge). The bottom edge leaves room for the credit line.
-const CAMERA_ELEVATION = 0.7
+const CAMERA_ELEVATION = 0.95
 const FILL_X = 0.97
 const FILL_Y = 0.9
 // The live screens are laid out at this many CSS px and scaled onto the model.
@@ -207,16 +215,25 @@ interface DeviceBits {
   freeze: number | null
   onPress: () => void
   onOpened: () => void
+  registerSkip: (skip: () => void) => void
   setTopEl: (el: HTMLDivElement | null) => void
   setBottomEl: (el: HTMLDivElement | null) => void
 }
 
-function Device({ drag, still, lit, freeze, onPress, onOpened, setTopEl, setBottomEl }: DeviceBits) {
+function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, setTopEl, setBottomEl }: DeviceBits) {
   const { scene } = useGLTF('/models/dsi.glb', false)
   const { camera, gl } = useThree()
   const pivot = useRef<Group>(null)
-  const start = useRef<number | null>(null)
+  const started = useRef(false)
+  // Frames drawn so far and the intro time they add up to.
+  const frames = useRef(0)
+  const introTime = useRef(0)
+  const pose = useRef({ yaw: 0, lid: 0 })
   const [opened, setOpened] = useState(false)
+  // The intro's end happens once, however many frames run before React commits `opened`.
+  const openedRef = useRef(false)
+  // Set when POWER is pressed mid-intro: the intro is over at once.
+  const skipped = useRef(false)
   // Whether the DSi is moving (the intro, a drag or its ease back), so the contact shadow is only redrawn then.
   const [moving, setMoving] = useState(true)
   const hovering = useRef(false)
@@ -364,23 +381,50 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, setTopEl, setBott
     }
   }, [rig, camera, gl])
 
-  useFrame(({ clock }, dt) => {
+  // The intro's end: the phase, the screens and the page's callback, once.
+  const reveal = () => {
+    if (openedRef.current) return
+    openedRef.current = true
+    gl.domElement.dataset.phase = 'open'
+    setOpened(true)
+    onOpened()
+  }
+  // POWER pressed mid-intro finishes it at once: facing front, lid up, the page told.
+  const skipIntro = () => {
+    if (openedRef.current) return
+    skipped.current = true
+    pose.current = { yaw: 0, lid: 1 }
+    setOpen(1)
+    reveal()
+  }
+  const skipRef = useRef(skipIntro)
+  skipRef.current = skipIntro
+  useEffect(() => registerSkip(() => skipRef.current()), [registerSkip])
+
+  // For the headless checks: the opening's pose, without any drag on top.
+  useEffect(() => {
+    hooks().introPose = () => ({ yaw: pose.current.yaw, lid: pose.current.lid })
+  }, [])
+
+  useFrame((_, dt) => {
     const el = pivot.current
     if (!el) return
-    if (start.current === null) {
-      start.current = clock.elapsedTime
-      gl.domElement.dataset.phase = still ? 'open' : 'opening'
+    if (!started.current) {
+      started.current = true
+      gl.domElement.dataset.phase = still || openedRef.current ? 'open' : 'opening'
     }
-    const elapsed = freeze !== null ? freeze / 1000 : clock.elapsedTime - start.current
+    // The console is already on (POWER came before the model was ready to be skipped): no shut, backwards opening behind a lit screen.
+    if (lit && !openedRef.current) skipIntro()
+    frames.current++
+    // The first frames hold the starting pose; time only counts once things are drawing.
+    if (frames.current > WARMUP_FRAMES) introTime.current += Math.min(dt, MAX_FRAME_SECONDS)
+    const elapsed = skipped.current ? INTRO_SECONDS : freeze !== null ? freeze / 1000 : introTime.current
     const done = still || elapsed >= INTRO_SECONDS
-    // Turn to face the viewer first, with the lid shut, then lift the lid.
-    const turn = still ? 1 : easeInOut(unit(elapsed / TURN_SECONDS))
+    // Spin round to face the viewer with the lid shut, then lift the lid.
+    const turn = still ? 1 : easeInOut(unit((elapsed - HOLD_SECONDS) / TURN_SECONDS))
     const lid = still ? 1 : easeOutCubic(unit((elapsed - LID_START) / LID_SECONDS))
-    if (done && !opened) {
-      gl.domElement.dataset.phase = 'open'
-      setOpened(true)
-      onOpened()
-    }
+    pose.current = { yaw: (1 - turn) * INTRO_YAW, lid }
+    if (done) reveal()
     setOpen(lid)
 
     // Drag offsets ease back to rest when the pointer lets go.
@@ -390,7 +434,7 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, setTopEl, setBott
     d.pitch += ((d.active ? d.y : 0) - d.pitch) * k
     const nowMoving = !done || d.active || Math.abs(d.yaw) + Math.abs(d.pitch) > 1e-4
     if (nowMoving !== moving) setMoving(nowMoving)
-    el.rotation.y = (1 - turn) * INTRO_YAW + d.yaw
+    el.rotation.y = pose.current.yaw + d.yaw
     el.rotation.x = d.pitch
     // Shut, the DSi sits where the camera looks; the opening lowers it into its place.
     const shrink = CLOSED_SCALE + (1 - CLOSED_SCALE) * lid
@@ -399,6 +443,9 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, setTopEl, setBott
   })
 
   const isPower = (o: Object3D) => o.name === 'PowerHit' || o.name === 'Power_button'
+  // The invisible hit sphere is raycast even through a shut lid or the back, so
+  // the button only counts once the intro is over and it is what the ray meets first.
+  const onButton = (e: ThreeEvent<PointerEvent | MouseEvent>) => openedRef.current && !!e.intersections[0] && isPower(e.intersections[0].object)
   const hover = (on: boolean) => {
     if (hovering.current === on) return
     hovering.current = on
@@ -415,11 +462,12 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, setTopEl, setBott
       <primitive
         object={scene}
         position={[-rig.center.x, -rig.center.y, -rig.center.z]}
-        onPointerOver={(e: ThreeEvent<PointerEvent>) => isPower(e.object) && hover(true)}
+        onPointerOver={(e: ThreeEvent<PointerEvent>) => onButton(e) && hover(true)}
+        onPointerMove={(e: ThreeEvent<PointerEvent>) => hover(onButton(e))}
         onPointerOut={(e: ThreeEvent<PointerEvent>) => isPower(e.object) && hover(false)}
         onClick={(e: ThreeEvent<MouseEvent>) => {
           // A drag that happens to end on the button is not a press.
-          if (isPower(e.object) && e.delta < 5) {
+          if (onButton(e) && e.delta < 5) {
             e.stopPropagation()
             onPress()
           }
@@ -521,9 +569,11 @@ export interface DsiSceneProps {
   onCue: (cue: Cue) => void
   /** The lid finished opening. */
   onOpened: () => void
+  /** Hands the page a way to finish the opening at once. */
+  registerSkip: (skip: () => void) => void
 }
 
-export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpened }: DsiSceneProps) {
+export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpened, registerSkip }: DsiSceneProps) {
   const drag = useRef<Drag>({ active: false, id: -1, x: 0, y: 0, yaw: 0, pitch: 0 })
   const origin = useRef({ x: 0, y: 0 })
   const still = useMemo(() => wantsStill(), [])
@@ -604,6 +654,7 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
           freeze={freeze}
           onPress={onPress}
           onOpened={onOpened}
+          registerSkip={registerSkip}
           setTopEl={setTopEl}
           setBottomEl={setBottomEl}
         />
