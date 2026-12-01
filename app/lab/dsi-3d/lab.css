@@ -4,8 +4,8 @@
    the sizes in dsi.css. */
 .dsi-lab .dsi-scroller { gap: 6px; }
 .dsi-lab .dsi-scroller button {
-  width: 32px;
-  height: 22px;
+  width: 28px;
+  height: 20px;
   border-radius: 5px;
-  font-size: 0.8rem;
+  font-size: 0.7rem;
 }

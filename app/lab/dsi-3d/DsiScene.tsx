@@ -20,7 +20,9 @@ import {
   MeshStandardMaterial,
   Object3D,
   PerspectiveCamera,
+  Plane,
   Quaternion,
+  Ray,
   RGBAFormat,
   RepeatWrapping,
   SRGBColorSpace,
@@ -92,9 +94,10 @@ type Kind = 'power' | 'dpad' | 'a' | 'b'
 // The mesh behind each pressable button, and the invisible larger target built around it.
 const BUTTONS: { kind: Kind; mesh: string; hit: string; radius: number }[] = [
   { kind: 'power', mesh: 'Power_button', hit: 'PowerHit', radius: 0.0065 },
-  // A and B are about 9 mm apart (and X sits 9 mm from A), so their targets stop short of overlapping.
-  { kind: 'a', mesh: 'A_button', hit: 'AHit', radius: 0.0046 },
-  { kind: 'b', mesh: 'B_button', hit: 'BHit', radius: 0.0046 },
+  // Centre distances in the model's units (mm), from the glb: A-B 9.4, A-X 9.4, B-Y 9.5, A-Y 13, D-pad to POWER 29. A and B targets of 4.5 mm leave 0.4 mm between them, and
+  // reach 4.8 mm short of X and Y's own 3.1 mm edge; the D-pad (12.5) and POWER (6.5) are far apart. hitGaps() below measures the real numbers.
+  { kind: 'a', mesh: 'A_button', hit: 'AHit', radius: 0.0045 },
+  { kind: 'b', mesh: 'B_button', hit: 'BHit', radius: 0.0045 },
   { kind: 'dpad', mesh: 'D_pad', hit: 'DpadHit', radius: 0.0125 },
 ]
 const KIND_OF_NAME = new Map<string, Kind>(BUTTONS.flatMap(b => [[b.mesh, b.kind], [b.hit, b.kind]] as [string, Kind][]))
@@ -111,7 +114,7 @@ function sendKey(key: string) {
   target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
 }
 
-/** The A button: the focused control on a screen is pressed, otherwise it is START. */
+/** The A button: the focused control on a screen is pressed, otherwise the list's current item or the app's first control, otherwise it is START. */
 function pressA() {
   const active = document.activeElement
   if (inScreen(active)) {
@@ -126,6 +129,14 @@ function pressA() {
       ;(active as HTMLElement).click()
       return
     }
+  }
+  // A tap on the canvas leaves focus on the page, not on a control: use what the screen has selected.
+  const item = document.querySelector<HTMLElement>('.dsi-screen [data-idx][aria-current="true"]')
+  const control = item ?? document.querySelector<HTMLElement>('.dsi-screen .dsi-app-body button:not([disabled]), .dsi-screen .dsi-app-body a[href]')
+  if (control) {
+    control.focus({ preventScroll: true })
+    control.click()
+    return
   }
   sendKey('Enter')
 }
@@ -322,6 +333,19 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
       hits.set(b.kind, target)
     }
     const hit = hits.get('power') as Mesh
+    // Real gaps between targets, and from each to the X and Y buttons it must not swallow (a button's size is its largest box side over two).
+    const hitGaps: { a: string; b: string; gap: number }[] = []
+    const centreOf = (o: Object3D) => new Box3().setFromObject(o).getCenter(new Vector3())
+    BUTTONS.forEach((x, i) => {
+      for (const y of BUTTONS.slice(i + 1)) {
+        hitGaps.push({ a: x.hit, b: y.hit, gap: hits.get(x.kind)!.position.distanceTo(hits.get(y.kind)!.position) - x.radius - y.radius })
+      }
+      for (const other of ['X_button', 'Y_button']) {
+        const o = scene.getObjectByName(other) as Object3D
+        const r = new Box3().setFromObject(o).getSize(new Vector3())
+        hitGaps.push({ a: x.hit, b: other, gap: hits.get(x.kind)!.position.distanceTo(centreOf(o)) - x.radius - Math.max(r.x, r.y, r.z) / 2 })
+      }
+    })
     scene.updateMatrixWorld(true)
     const box = new Box3().setFromObject(scene)
     const center = box.getCenter(new Vector3())
@@ -356,6 +380,7 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
       closeAngle,
       screenMat,
       buttonMats,
+      hitGaps,
       hits,
       hit,
       center,
@@ -440,8 +465,16 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
 
   // For the headless checks: where a model button is on screen (A unless told otherwise).
   useEffect(() => {
-    hooks().buttonPoint = (kind: 'a' | 'b' | 'dpad' = 'a') => {
-      const v = (rig.hits.get(kind) as Mesh).getWorldPosition(new Vector3()).project(camera)
+    hooks().hitGaps = () => rig.hitGaps
+    hooks().buttonPoint = (kind: 'a' | 'b' | 'dpad' | 'dpad-up' | 'dpad-down' | 'dpad-left' | 'dpad-right' = 'a') => {
+      // The D-pad's arms are 6 mm out from its centre, along the lower screen's right and up.
+      const arm = kind.startsWith('dpad-') ? kind.slice(5) : null
+      const p = (rig.hits.get(arm ? 'dpad' : (kind as Kind)) as Mesh).getWorldPosition(new Vector3())
+      if (arm) {
+        const dir = new Vector3(...(arm === 'left' || arm === 'right' ? rig.bottom.right : rig.bottom.up)).transformDirection(rig.base.matrixWorld)
+        p.addScaledVector(dir, (arm === 'right' || arm === 'up' ? 1 : -1) * 0.006 * rig.base.getWorldScale(new Vector3()).x)
+      }
+      const v = p.project(camera)
       const r = gl.domElement.getBoundingClientRect()
       return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }
     }
@@ -533,12 +566,17 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
     }
     gl.domElement.style.cursor = kind ? 'pointer' : ''
   }
-  // The D-pad's four directions: which way the tap landed from the pad's centre,
-  // along the lower screen's own right and up, whichever is larger.
-  const padDirection = (point: Vector3): 'up' | 'down' | 'left' | 'right' => {
+  // The D-pad's four directions: where the tap's ray meets the pad's face plane,
+  // seen from the pad's centre along the lower screen's own right and up, whichever
+  // is larger. (The ray's hit on the invisible sphere is nearer the camera than the
+  // pad's face, so it would read as off-centre toward the viewer.)
+  const padDirection = (ray: Ray): 'up' | 'down' | 'left' | 'right' => {
     const f = rig.bottom
-    const centre = rig.base.worldToLocal((rig.hits.get('dpad') as Mesh).getWorldPosition(new Vector3()))
-    const d = rig.base.worldToLocal(point.clone()).sub(centre)
+    const centreWorld = (rig.hits.get('dpad') as Mesh).getWorldPosition(new Vector3())
+    const normal = new Vector3(...f.normal).transformDirection(rig.base.matrixWorld)
+    const at = ray.intersectPlane(new Plane().setFromNormalAndCoplanarPoint(normal, centreWorld), new Vector3())
+    if (!at) return 'down'
+    const d = rig.base.worldToLocal(at).sub(rig.base.worldToLocal(centreWorld.clone()))
     const x = d.dot(new Vector3(...f.right))
     const y = d.dot(new Vector3(...f.up))
     return Math.abs(x) >= Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'up' : 'down'
@@ -573,7 +611,7 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
           if (!kind || e.delta >= 5) return
           e.stopPropagation()
           if (kind === 'power') onPress()
-          else if (kind === 'dpad') pressButton(padDirection(e.intersections[0].point))
+          else if (kind === 'dpad') pressButton(padDirection(e.ray))
           else pressButton(kind)
         }}
       />

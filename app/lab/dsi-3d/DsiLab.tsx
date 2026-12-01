@@ -241,12 +241,12 @@ export default function DsiLab() {
 
           {opened && !lit && !everLit && <PowerHint />}
 
-          {/* What the model's own buttons do, once there is a lit console to drive. In the mute button's colours, top left: clear of the screens and the credit line, and it takes no taps. */}
+          {/* What the model's own buttons do, once there is a lit console to drive. In the mute button's colours, under the mute button: clear of the screen-reader power button's focus box, the screens and the credit line, and it takes no taps. */}
           {lit && (
             <p
               data-testid="button-hint"
               aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-3 z-40 rounded-full bg-[#0e4155]/85 px-3 py-1.5 text-xs text-white"
+              className="pointer-events-none absolute right-3 top-12 z-40 rounded-full bg-[#0e4155]/85 px-3 py-1.5 text-xs text-white"
             >
               ✚ move · A open · B back
             </p>

@@ -12,7 +12,8 @@ import { APPS } from './helpers/dsi'
 
 type Lab = {
   pressButton?: (b: 'up' | 'down' | 'left' | 'right' | 'a' | 'b') => void
-  buttonPoint?: (kind?: 'a' | 'b' | 'dpad') => { x: number; y: number } | null
+  buttonPoint?: (kind?: 'a' | 'b' | 'dpad' | 'dpad-up' | 'dpad-down' | 'dpad-left' | 'dpad-right') => { x: number; y: number } | null
+  hitGaps?: () => { a: string; b: string; gap: number }[]
 }
 const press = (page: Page, b: 'up' | 'down' | 'left' | 'right' | 'a' | 'b') =>
   page.evaluate(name => (window as unknown as { __dsiLab: Lab }).__dsiLab.pressButton!(name), b)
@@ -84,4 +85,50 @@ test('a real tap on the model\'s A button opens the selected app', async ({ page
   expect(at).not.toBeNull()
   await page.mouse.click(at!.x, at!.y)
   await expect.poll(() => consolePhase(page), { timeout: 30_000 }).toBe('app')
+})
+
+const tap = async (page: Page, kind: 'a' | 'dpad-left' | 'dpad-right') => {
+  const at = await page.evaluate(k => (window as unknown as { __dsiLab: Lab }).__dsiLab.buttonPoint!(k), kind)
+  expect(at).not.toBeNull()
+  await page.mouse.click(at!.x, at!.y)
+}
+
+test('real taps on the D-pad right and left arms move the rail right and left', async ({ page }) => {
+  await openLab(page)
+  await powerOn(page)
+  await tap(page, 'dpad-right')
+  await expect.poll(() => selected(page), { timeout: 15_000 }).toBe(APPS[1])
+  await tap(page, 'dpad-right')
+  await expect.poll(() => selected(page), { timeout: 15_000 }).toBe(APPS[2])
+  await tap(page, 'dpad-left')
+  await expect.poll(() => selected(page), { timeout: 15_000 }).toBe(APPS[1])
+})
+
+test('a real tap on A inside an app presses what is selected, though the tap took focus off the screen', async ({ page }) => {
+  await openLab(page)
+  await powerOn(page)
+  // Projects: a list of cards, the second app on the rail.
+  await press(page, 'right')
+  await expect.poll(() => selected(page), { timeout: 15_000 }).toBe(APPS[1])
+  await press(page, 'a')
+  await expect.poll(() => consolePhase(page), { timeout: 30_000 }).toBe('app')
+  const item = page.locator('.dsi-screen [data-idx="2"]')
+  await item.waitFor({ timeout: 30_000 })
+  await press(page, 'down')
+  await press(page, 'down')
+  await expect(item).toHaveAttribute('aria-current', 'true', { timeout: 15_000 })
+  // Nothing on a screen has focus, as after any tap on the canvas.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await tap(page, 'a')
+  // A found the current card and pressed it: it holds focus, and the app is still open.
+  await expect(item).toBeFocused({ timeout: 15_000 })
+  expect(await consolePhase(page)).toBe('app')
+})
+
+test('no two button targets overlap, and none swallows the X or Y button', async ({ page }) => {
+  await openLab(page)
+  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __dsiLab?: Lab }).__dsiLab?.hitGaps), { timeout: 30_000 }).toBe('function')
+  const gaps = await page.evaluate(() => (window as unknown as { __dsiLab: Lab }).__dsiLab.hitGaps!())
+  expect(gaps.length).toBeGreaterThan(0)
+  for (const g of gaps) expect(g.gap, g.a + ' / ' + g.b).toBeGreaterThan(0)
 })
