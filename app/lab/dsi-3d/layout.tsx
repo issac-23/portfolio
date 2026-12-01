@@ -1,5 +1,6 @@
 import localFont from 'next/font/local'
 import '../../(dsi)/dsi.css'
+import './lab.css'
 
 // The home page's screen face, so the DSi UI on the model reads the same.
 const rounded = localFont({

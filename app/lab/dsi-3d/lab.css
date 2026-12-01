@@ -1,0 +1,11 @@
+/* Lab only: the rail's arrow buttons on the 3D model are bigger, since the
+   screens are small on a phone and the model's A/D-pad buttons can step the rail
+   but a finger still taps these. Scoped to .dsi-lab so the home page DSi keeps
+   the sizes in dsi.css. */
+.dsi-lab .dsi-scroller { gap: 6px; }
+.dsi-lab .dsi-scroller button {
+  width: 32px;
+  height: 22px;
+  border-radius: 5px;
+  font-size: 0.8rem;
+}

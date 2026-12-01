@@ -85,6 +85,51 @@ function wantsStill() {
   return getMotion() === 'reduce'
 }
 
+/** The model's own buttons the lab can press, besides POWER. */
+export type ModelButton = 'up' | 'down' | 'left' | 'right' | 'a' | 'b'
+type Kind = 'power' | 'dpad' | 'a' | 'b'
+
+// The mesh behind each pressable button, and the invisible larger target built around it.
+const BUTTONS: { kind: Kind; mesh: string; hit: string; radius: number }[] = [
+  { kind: 'power', mesh: 'Power_button', hit: 'PowerHit', radius: 0.0065 },
+  // A and B are about 9 mm apart (and X sits 9 mm from A), so their targets stop short of overlapping.
+  { kind: 'a', mesh: 'A_button', hit: 'AHit', radius: 0.0046 },
+  { kind: 'b', mesh: 'B_button', hit: 'BHit', radius: 0.0046 },
+  { kind: 'dpad', mesh: 'D_pad', hit: 'DpadHit', radius: 0.0125 },
+]
+const KIND_OF_NAME = new Map<string, Kind>(BUTTONS.flatMap(b => [[b.mesh, b.kind], [b.hit, b.kind]] as [string, Kind][]))
+const HIT_NAMES = BUTTONS.map(b => b.hit)
+
+const ARROW_KEY: Record<'up' | 'down' | 'left' | 'right', string> = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }
+
+const inScreen = (el: Element | null): el is Element => !!el && el !== document.body && !!el.closest('.dsi-screen')
+
+/** A key press the screens' own document handlers see, as if it came from a keyboard. */
+function sendKey(key: string) {
+  const active = document.activeElement
+  const target = inScreen(active) ? active : document
+  target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+}
+
+/** The A button: the focused control on a screen is pressed, otherwise it is START. */
+function pressA() {
+  const active = document.activeElement
+  if (inScreen(active)) {
+    // The rail's arrow buttons keep focus after a tap; A there still launches the selected app.
+    if (active.closest('.dsi-scroller')) {
+      const sel = document.querySelector<HTMLElement>('.dsi-slot[data-sel]')
+      if (sel) {
+        sel.click()
+        return
+      }
+    } else if (active.matches('button, a[href]')) {
+      ;(active as HTMLElement).click()
+      return
+    }
+  }
+  sendKey('Enter')
+}
+
 type LabHooks = Record<string, unknown>
 const hooks = (): LabHooks => {
   const w = window as unknown as { __dsiLab?: LabHooks }
@@ -162,7 +207,7 @@ function openPoints(root: Object3D, center: Vector3, scale: number) {
   let total = 0
   root.traverse(o => {
     const m = o as Mesh
-    if (m.isMesh && m.name !== 'PowerHit') {
+    if (m.isMesh && !HIT_NAMES.includes(m.name)) {
       meshes.push(m)
       total += m.geometry.getAttribute('position').count
     }
@@ -236,7 +281,9 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
   const skipped = useRef(false)
   // Whether the DSi is moving (the intro, a drag or its ease back), so the contact shadow is only redrawn then.
   const [moving, setMoving] = useState(true)
-  const hovering = useRef(false)
+  const hovering = useRef<Kind | null>(null)
+  const litRef = useRef(lit)
+  litRef.current = lit
   // Where the camera looks, so the shut DSi can be brought to it.
   const aim = useRef(new Vector3())
 
@@ -251,21 +298,30 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
       const m = scene.getObjectByName(name) as Mesh | undefined
       if (m) m.material = screenMat
     }
-    // The power button gets its own material so it can light up on hover, and a
-    // larger invisible target so a 4 mm button is not hard to hit.
-    const button = scene.getObjectByName('Power_button') as Mesh
-    const buttonMat = (button.material as MeshPhysicalMaterial).clone()
-    button.material = buttonMat
+    // POWER, A, B and the D-pad each get their own material so they can light up
+    // on hover, and a larger invisible target so a 4 mm button is not hard to hit.
+    const buttonMats = new Map<Kind, MeshPhysicalMaterial>()
+    for (const b of BUTTONS) {
+      const mesh = scene.getObjectByName(b.mesh) as Mesh
+      const mat = (mesh.material as MeshPhysicalMaterial).clone()
+      mesh.material = mat
+      buttonMats.set(b.kind, mat)
+    }
     lid.quaternion.setFromAxisAngle(axis, 0)
     scene.updateMatrixWorld(true)
     // useGLTF hands every mount the same cached scene, so drop what an earlier
     // mount added before measuring or adding again.
-    for (const name of ['PowerHit', 'HingeBacking']) scene.getObjectByName(name)?.removeFromParent()
-    const bb = new Box3().setFromObject(button)
-    const hit = new Mesh(new SphereGeometry(0.0065, 12, 8), new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }))
-    hit.name = 'PowerHit'
-    hit.position.copy(bb.getCenter(new Vector3()))
-    scene.add(hit)
+    for (const name of [...HIT_NAMES, 'HingeBacking']) scene.getObjectByName(name)?.removeFromParent()
+    const hits = new Map<Kind, Mesh>()
+    for (const b of BUTTONS) {
+      const bb = new Box3().setFromObject(scene.getObjectByName(b.mesh) as Object3D)
+      const target = new Mesh(new SphereGeometry(b.radius, 12, 8), new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }))
+      target.name = b.hit
+      target.position.copy(bb.getCenter(new Vector3()))
+      scene.add(target)
+      hits.set(b.kind, target)
+    }
+    const hit = hits.get('power') as Mesh
     scene.updateMatrixWorld(true)
     const box = new Box3().setFromObject(scene)
     const center = box.getCenter(new Vector3())
@@ -299,7 +355,8 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
       axis,
       closeAngle,
       screenMat,
-      buttonMat,
+      buttonMats,
+      hits,
       hit,
       center,
       scale,
@@ -381,6 +438,15 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
     }
   }, [rig, camera, gl])
 
+  // For the headless checks: where a model button is on screen (A unless told otherwise).
+  useEffect(() => {
+    hooks().buttonPoint = (kind: 'a' | 'b' | 'dpad' = 'a') => {
+      const v = (rig.hits.get(kind) as Mesh).getWorldPosition(new Vector3()).project(camera)
+      const r = gl.domElement.getBoundingClientRect()
+      return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }
+    }
+  }, [rig, camera, gl])
+
   // The intro's end: the phase, the screens and the page's callback, once.
   const reveal = () => {
     if (openedRef.current) return
@@ -442,17 +508,53 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
     el.position.copy(rig.closedAt).multiplyScalar(shrink).applyEuler(el.rotation).negate().add(aim.current).multiplyScalar(1 - lid)
   })
 
-  const isPower = (o: Object3D) => o.name === 'PowerHit' || o.name === 'Power_button'
-  // The invisible hit sphere is raycast even through a shut lid or the back, so
-  // the button only counts once the intro is over and it is what the ray meets first.
-  const onButton = (e: ThreeEvent<PointerEvent | MouseEvent>) => openedRef.current && !!e.intersections[0] && isPower(e.intersections[0].object)
-  const hover = (on: boolean) => {
-    if (hovering.current === on) return
-    hovering.current = on
-    rig.buttonMat.emissive.set(on ? '#58c8e9' : '#000000')
-    rig.buttonMat.emissiveIntensity = on ? 1.2 : 0
-    gl.domElement.style.cursor = on ? 'pointer' : ''
+  // The invisible hit spheres are raycast even through a shut lid or the back, so
+  // a button only counts once the intro is over and it is what the ray meets first.
+  // POWER works any time after that; the others only while the console is lit.
+  const buttonAt = (e: ThreeEvent<PointerEvent | MouseEvent>): Kind | null => {
+    if (!openedRef.current) return null
+    const first = e.intersections[0]
+    const kind = first && KIND_OF_NAME.get(first.object.name)
+    if (!kind) return null
+    return kind === 'power' || litRef.current ? kind : null
   }
+  const hover = (kind: Kind | null) => {
+    if (hovering.current === kind) return
+    const was = hovering.current && rig.buttonMats.get(hovering.current)
+    if (was) {
+      was.emissive.set('#000000')
+      was.emissiveIntensity = 0
+    }
+    hovering.current = kind
+    const mat = kind && rig.buttonMats.get(kind)
+    if (mat) {
+      mat.emissive.set('#58c8e9')
+      mat.emissiveIntensity = kind === 'dpad' ? 0.6 : 1.2
+    }
+    gl.domElement.style.cursor = kind ? 'pointer' : ''
+  }
+  // The D-pad's four directions: which way the tap landed from the pad's centre,
+  // along the lower screen's own right and up, whichever is larger.
+  const padDirection = (point: Vector3): 'up' | 'down' | 'left' | 'right' => {
+    const f = rig.bottom
+    const centre = rig.base.worldToLocal((rig.hits.get('dpad') as Mesh).getWorldPosition(new Vector3()))
+    const d = rig.base.worldToLocal(point.clone()).sub(centre)
+    const x = d.dot(new Vector3(...f.right))
+    const y = d.dot(new Vector3(...f.up))
+    return Math.abs(x) >= Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'up' : 'down'
+  }
+  // One path for a tap on the model and for the tests: only a lit console after the intro answers.
+  const pressButton = (b: ModelButton) => {
+    if (!openedRef.current || !litRef.current) return
+    if (b === 'a') pressA()
+    else if (b === 'b') sendKey('Escape')
+    else sendKey(ARROW_KEY[b])
+  }
+  const pressRef = useRef(pressButton)
+  pressRef.current = pressButton
+  useEffect(() => {
+    hooks().pressButton = (b: ModelButton) => pressRef.current(b)
+  }, [])
 
   return (
     <>
@@ -462,15 +564,17 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
       <primitive
         object={scene}
         position={[-rig.center.x, -rig.center.y, -rig.center.z]}
-        onPointerOver={(e: ThreeEvent<PointerEvent>) => onButton(e) && hover(true)}
-        onPointerMove={(e: ThreeEvent<PointerEvent>) => hover(onButton(e))}
-        onPointerOut={(e: ThreeEvent<PointerEvent>) => isPower(e.object) && hover(false)}
+        onPointerOver={(e: ThreeEvent<PointerEvent>) => hover(buttonAt(e))}
+        onPointerMove={(e: ThreeEvent<PointerEvent>) => hover(buttonAt(e))}
+        onPointerOut={(e: ThreeEvent<PointerEvent>) => KIND_OF_NAME.has(e.object.name) && hover(null)}
         onClick={(e: ThreeEvent<MouseEvent>) => {
-          // A drag that happens to end on the button is not a press.
-          if (onButton(e) && e.delta < 5) {
-            e.stopPropagation()
-            onPress()
-          }
+          // A drag that happens to end on a button is not a press.
+          const kind = buttonAt(e)
+          if (!kind || e.delta >= 5) return
+          e.stopPropagation()
+          if (kind === 'power') onPress()
+          else if (kind === 'dpad') pressButton(padDirection(e.intersections[0].point))
+          else pressButton(kind)
         }}
       />
       {/* Only once the lid is up: before that the DOM layer would sit on top of a closed lid. */}
