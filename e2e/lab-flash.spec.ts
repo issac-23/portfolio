@@ -11,8 +11,8 @@ test.beforeEach(async ({ page }) => {
     r.fulfill({ contentType: 'application/json', body: '{"isPlaying":false,"recentTracks":[]}' }),
   )
   await page.addInitScript(() => {
-    const w = window as unknown as { __flash: { parents: Element[]; animated: boolean[] } }
-    w.__flash = { parents: [], animated: [] }
+    const w = window as unknown as { __flash: { parents: Element[]; animated: boolean[]; icons: { x: number; y: number }[] } }
+    w.__flash = { parents: [], animated: [], icons: [] }
     // A flash node is appended and animated in the same task, so by the time
     // this microtask-delivered callback runs it already has its animation.
     new MutationObserver(records => {
@@ -21,6 +21,12 @@ test.beforeEach(async ({ page }) => {
           if (n instanceof HTMLElement && n.classList.contains('dsi-fx-flash') && r.target instanceof Element) {
             w.__flash.parents.push(r.target)
             w.__flash.animated.push(n.getAnimations().length > 0)
+          } else if (n instanceof HTMLElement && n.classList.contains('dsi-fx-icon')) {
+            // Where the growing copy starts: its first frame is still at scale 1.
+            for (const a of n.getAnimations()) a.pause()
+            const b = n.getBoundingClientRect()
+            w.__flash.icons.push({ x: b.left + b.width / 2, y: b.top + b.height / 2 })
+            for (const a of n.getAnimations()) a.play()
           }
     }).observe(document, { subtree: true, childList: true })
   })
@@ -53,4 +59,37 @@ test('a launch in the 3D lab flashes both screens', async ({ page }) => {
       }
     })
   await expect.poll(flash).toEqual({ layers: 2, inSeparateDevices: 2, animated: [true, true] })
+})
+
+test('the launch zoom in the 3D lab grows from the middle of the selected icon', async ({ page }) => {
+  await page.goto('/lab/dsi-3d')
+  await page.locator('canvas').waitFor({ timeout: 30_000 })
+  await page.waitForFunction(() => '__dsiLab' in window, null, { timeout: 30_000 })
+  await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
+  const power = page.getByRole('button', { name: /^Power (on|off)$/ })
+  await power.evaluate(el => (el as HTMLButtonElement).click())
+  await expect(power).toHaveAttribute('aria-label', 'Power off', { timeout: 20_000 })
+  await page.locator('.dsi-rail[data-ready]').waitFor({ state: 'attached', timeout: 30_000 })
+  // The icon the launch starts from, measured on screen before Enter.
+  const icon = await page.evaluate(() => {
+    // The selected icon is the one nearest the middle of its screen (the rail
+    // itself is a long sliding strip, so its own middle is not the screen's).
+    const screen = document.querySelector('.dsi-rail')?.closest('.dsi-device')?.querySelector('.dsi-fx')?.getBoundingClientRect()
+    if (!screen) return null
+    const mid = screen.left + screen.width / 2
+    let best: DOMRect | null = null
+    for (const el of document.querySelectorAll<HTMLElement>('.dsi-rail .dsi-ico')) {
+      const b = el.getBoundingClientRect()
+      if (!best || Math.abs(b.left + b.width / 2 - mid) < Math.abs(best.left + best.width / 2 - mid)) best = b
+    }
+    return best ? { x: best.left + best.width / 2, y: best.top + best.height / 2, w: best.width } : null
+  })
+  expect(icon).not.toBeNull()
+  await page.keyboard.press('Enter')
+  await page.locator('.dsi-app-lower').waitFor({ timeout: 15_000 })
+  const starts = await page.evaluate(() => (window as unknown as { __flash: { icons: { x: number; y: number }[] } }).__flash.icons)
+  expect(starts.length).toBe(1)
+  // Within a tenth of the icon's width of its centre.
+  expect(Math.abs(starts[0].x - icon!.x)).toBeLessThan(icon!.w * 0.1)
+  expect(Math.abs(starts[0].y - icon!.y)).toBeLessThan(icon!.w * 0.1)
 })
