@@ -299,6 +299,14 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
   const aim = useRef(new Vector3())
 
   const rig = useMemo(() => {
+    // useGLTF hands every mount the same cached scene, still carrying the centring
+    // offset the last mount's <primitive> gave it, so everything below would be
+    // measured shifted by it (hit targets off their buttons, the fit off-centre).
+    // Measure from the model's own origin instead.
+    scene.position.set(0, 0, 0)
+    scene.rotation.set(0, 0, 0)
+    scene.scale.set(1, 1, 1)
+    scene.removeFromParent()
     plasticize(scene)
     const lid = scene.getObjectByName('Lid') as Object3D
     const base = scene.getObjectByName('Base') as Object3D
@@ -466,6 +474,14 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
   // For the headless checks: where a model button is on screen (A unless told otherwise).
   useEffect(() => {
     hooks().hitGaps = () => rig.hitGaps
+    // How far each invisible target sits from the button it covers, in the model's units (m).
+    hooks().hitOffsets = () =>
+      BUTTONS.map(b => {
+        const mesh = scene.getObjectByName(b.mesh) as Object3D
+        const at = new Box3().setFromObject(mesh).getCenter(new Vector3())
+        const off = (rig.hits.get(b.kind) as Mesh).getWorldPosition(new Vector3()).distanceTo(at)
+        return { hit: b.hit, off: off / rig.base.getWorldScale(new Vector3()).x }
+      })
     hooks().buttonPoint = (kind: 'a' | 'b' | 'dpad' | 'dpad-up' | 'dpad-down' | 'dpad-left' | 'dpad-right' = 'a') => {
       // The D-pad's arms are 6 mm out from its centre, along the lower screen's right and up.
       const arm = kind.startsWith('dpad-') ? kind.slice(5) : null
@@ -478,7 +494,7 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
       const r = gl.domElement.getBoundingClientRect()
       return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }
     }
-  }, [rig, camera, gl])
+  }, [rig, camera, gl, scene])
 
   // The intro's end: the phase, the screens and the page's callback, once.
   const reveal = () => {
