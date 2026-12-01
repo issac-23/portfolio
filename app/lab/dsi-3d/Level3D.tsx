@@ -518,7 +518,8 @@ export default function Level3D({ still }: { still: boolean }) {
   useEffect(() => () => level.dispose(), [level])
 
   useFrame((_, dt) => {
-    const { y, z } = camera.position
+    // The resting pose DsiScene fits, not the camera's position mid-way through the opening rise.
+    const { y, z } = (camera.userData.rest as { y: number; z: number } | undefined) ?? camera.position
     if (!camAt || Math.abs(y - camAt[0]) > 0.05 || Math.abs(z - camAt[1]) > 0.05) setCamAt([Math.round(y * 100) / 100, Math.round(z * 100) / 100])
     level.drift?.(Math.min(dt, 0.1))
   })
