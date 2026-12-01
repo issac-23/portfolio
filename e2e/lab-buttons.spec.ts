@@ -14,6 +14,7 @@ type Lab = {
   pressButton?: (b: 'up' | 'down' | 'left' | 'right' | 'a' | 'b') => void
   buttonPoint?: (kind?: 'a' | 'b' | 'dpad' | 'dpad-up' | 'dpad-down' | 'dpad-left' | 'dpad-right') => { x: number; y: number } | null
   hitGaps?: () => { a: string; b: string; gap: number }[]
+  hitOffsets?: () => { hit: string; off: number }[]
 }
 const press = (page: Page, b: 'up' | 'down' | 'left' | 'right' | 'a' | 'b') =>
   page.evaluate(name => (window as unknown as { __dsiLab: Lab }).__dsiLab.pressButton!(name), b)
@@ -135,4 +136,18 @@ test('no two button targets overlap, and none swallows the X or Y button', async
   const gaps = await page.evaluate(() => (window as unknown as { __dsiLab: Lab }).__dsiLab.hitGaps!())
   expect(gaps.length).toBeGreaterThan(0)
   for (const g of gaps) expect(g.gap, g.a + ' / ' + g.b).toBeGreaterThan(0)
+})
+
+test('after the lab remounts (client navigation away and back), every target still sits on its button', async ({ page }) => {
+  await openLab(page)
+  const offsets = () => page.evaluate(() => (window as unknown as { __dsiLab: Lab }).__dsiLab.hitOffsets!())
+  for (const o of await offsets()) expect(o.off, o.hit).toBeLessThan(0.001)
+
+  // A client-side round trip keeps the loaded model in memory, so the scene is reused.
+  await page.evaluate(() => (window as unknown as { next: { router: { push: (u: string) => void } } }).next.router.push('/'))
+  await page.waitForURL(u => !u.pathname.startsWith('/lab'), { timeout: 30_000 })
+  await page.evaluate(() => (window as unknown as { next: { router: { push: (u: string) => void } } }).next.router.push('/lab/dsi-3d'))
+  await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
+  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __dsiLab?: Lab }).__dsiLab?.hitOffsets), { timeout: 30_000 }).toBe('function')
+  for (const o of await offsets()) expect(o.off, o.hit).toBeLessThan(0.001)
 })
