@@ -210,7 +210,7 @@ export default function DsiLab() {
 
   return (
     <main
-      className="relative h-[100svh] w-full overflow-hidden dark:[background:#0d1830!important]"
+      className="dsi-lab relative h-[100svh] w-full overflow-hidden dark:[background:#0d1830!important]"
       style={{ background: 'linear-gradient(180deg, #a9cbee 0%, #bad6f2 35%, #cbe1f4 65%, #dcebf4 100%)' }}
     >
       {webgl === false ? (
@@ -240,6 +240,18 @@ export default function DsiLab() {
           </button>
 
           {opened && !lit && !everLit && <PowerHint />}
+
+          {/* What the model's own buttons do, once there is a lit console to drive. In the mute button's colours, under the mute button: clear of the screen-reader power button's focus box, the screens and the credit line, and it takes no taps. */}
+          {lit && (
+            <p
+              data-testid="button-hint"
+              aria-hidden="true"
+              className="pointer-events-none absolute right-3 top-12 z-40 rounded-2xl bg-[#0e4155]/85 px-3 py-1.5 text-right text-xs leading-snug text-white"
+            >
+              <span className="block">✚ move · A open · B back</span>
+              <span className="hidden [@media(hover:hover)]:block">Keys: arrows move · Enter open · Esc back</span>
+            </p>
+          )}
 
           <button
             type="button"
