@@ -20,7 +20,10 @@ const press = (page: Page, b: 'up' | 'down' | 'left' | 'right' | 'a' | 'b') =>
 const consolePhase = (page: Page) => page.evaluate(() => document.querySelector('.dsi-device')?.getAttribute('data-console') ?? null)
 const selected = (page: Page) => page.locator('.dsi-slot[aria-current="true"]').getAttribute('aria-label')
 
+// Reduced motion skips the opening spin, which these tests don't cover
+// (lab-intro does): under software GL it can take minutes to draw on a cold start.
 async function openLab(page: Page) {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/lab/dsi-3d')
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
   await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __dsiLab?: Lab }).__dsiLab?.pressButton), { timeout: 30_000 }).toBe('function')
