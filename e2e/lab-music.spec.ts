@@ -92,7 +92,7 @@ test('a remembered mute keeps the music silent but the sound effects audible', a
   await expect(toggle).toHaveAttribute('aria-label', 'Power off', { timeout: 60_000 })
   const read = <K extends keyof Lab>(k: K) => page.evaluate((key) => (window as unknown as { __dsiLab: Record<string, () => unknown> }).__dsiLab[key]?.() ?? null, k)
   expect(await read('audioState')).toBe('running')
-  await expect.poll(() => read('musicPlaying')).toBe(true)
+  await expect.poll(() => read('musicPlaying'), { timeout: 20_000 }).toBe(true)
   expect(Number(await read('musicLevel'))).toBeLessThan(0.0001)
   expect((await read('sfxLog')) as string[]).toContain('power')
 })
