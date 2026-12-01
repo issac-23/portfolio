@@ -92,7 +92,7 @@ test('a remembered mute keeps the music silent but the sound effects audible', a
   await expect(toggle).toHaveAttribute('aria-label', 'Power off', { timeout: 60_000 })
   const read = <K extends keyof Lab>(k: K) => page.evaluate((key) => (window as unknown as { __dsiLab: Record<string, () => unknown> }).__dsiLab[key]?.() ?? null, k)
   expect(await read('audioState')).toBe('running')
-  await expect.poll(() => read('musicPlaying')).toBe(true)
+  await expect.poll(() => read('musicPlaying'), { timeout: 20_000 }).toBe(true)
   expect(Number(await read('musicLevel'))).toBeLessThan(0.0001)
   expect((await read('sfxLog')) as string[]).toContain('power')
 })
@@ -215,4 +215,61 @@ test('pagehide drops the music, and the next POWER press builds a fresh one', as
   const toggle = page.getByRole('button', { name: /^Power (on|off)$/ })
   await toggle.evaluate((el) => (el as HTMLButtonElement).click())
   await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('running')
+})
+
+test('a lit console restored after pagehide plays again on the next tap, and stays on', async ({ page }) => {
+  await page.goto('/lab/dsi-3d')
+  await ready(page)
+  await powerOn(page)
+  await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
+
+  // pagehide then pageshow is what a back/forward cache restore looks like to the page.
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('pagehide'))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+  })
+  await expect.poll(() => audioState(page), { timeout: 20_000 }).toBeNull()
+
+  // A tap away from POWER: the music comes back and the console is still on.
+  await page.locator('main').click({ position: { x: 10, y: 200 } })
+  await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
+  await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('running')
+  await expect(page.getByRole('button', { name: /^Power (on|off)$/ })).toHaveAttribute('aria-label', 'Power off')
+})
+
+test('POWER pressed first after a restore switches the console off without a burst of music', async ({ page }) => {
+  await page.goto('/lab/dsi-3d')
+  await ready(page)
+  await powerOn(page)
+  await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('pagehide'))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+  })
+  await expect.poll(() => audioState(page), { timeout: 20_000 }).toBeNull()
+
+  const toggle = page.getByRole('button', { name: /^Power (on|off)$/ })
+  await toggle.evaluate((el) => (el as HTMLButtonElement).click())
+  await expect(toggle).toHaveAttribute('aria-label', 'Power on', { timeout: 20_000 })
+  // Past the restore's start delay, the loop never came on.
+  for (let i = 0; i < 6; i++) {
+    expect(await playing(page)).toBe(false)
+    await page.waitForTimeout(200)
+  }
+})
+
+test('a key press after a restore also brings the music back', async ({ page }) => {
+  await page.goto('/lab/dsi-3d')
+  await ready(page)
+  await powerOn(page)
+  await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('pagehide'))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+  })
+  await expect.poll(() => audioState(page), { timeout: 20_000 }).toBeNull()
+
+  await page.keyboard.press('a')
+  await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
+  await expect(page.getByRole('button', { name: /^Power (on|off)$/ })).toHaveAttribute('aria-label', 'Power off')
 })
