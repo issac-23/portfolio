@@ -246,9 +246,10 @@ export default function DsiLab() {
             <p
               data-testid="button-hint"
               aria-hidden="true"
-              className="pointer-events-none absolute right-3 top-12 z-40 rounded-full bg-[#0e4155]/85 px-3 py-1.5 text-xs text-white"
+              className="pointer-events-none absolute right-3 top-12 z-40 rounded-2xl bg-[#0e4155]/85 px-3 py-1.5 text-right text-xs leading-snug text-white"
             >
-              ✚ move · A open · B back
+              <span className="block">✚ move · A open · B back</span>
+              <span className="hidden [@media(hover:hover)]:block">Keys: arrows move · Enter open · Esc back</span>
             </p>
           )}
 
