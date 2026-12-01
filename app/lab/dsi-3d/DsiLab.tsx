@@ -33,6 +33,9 @@ const hasWebGL = () => {
 }
 
 const MUTE_KEY = 'dsi-lab-muted'
+// After a back/forward restore, how long the first gesture waits before the loop
+// starts: long enough for a tap's click (and a POWER press) to land first.
+const RESTORE_START_MS = 400
 const readMuted = () => {
   try {
     return localStorage.getItem(MUTE_KEY) === '1'
@@ -82,15 +85,23 @@ export default function DsiLab() {
     // Any later touch, click or key press is a gesture that can unlock the context
     // (on iOS only touchend counts). A page restored from the back/forward cache
     // comes back lit with its music dropped by pagehide, so that same gesture
-    // builds fresh music and starts the loop (an Escape-style key that is not a
-    // user activation leaves it suspended until the next real tap), without
-    // switching the console off.
+    // builds fresh music, silently, and the loop starts a moment later if the
+    // console is still on: a tap on POWER switches it off in between, so it is
+    // not heard. A key that is not a user activation leaves the context
+    // suspended until the next real tap.
     const gestures = ['touchend', 'click', 'keydown'] as const
+    let restart: ReturnType<typeof setTimeout> | undefined
     const unlock = () => {
       if (document.visibilityState !== 'visible') return
       if (!music.current && litRef.current) {
-        music.current = createChiptune(mutedRef.current)
-        music.current.start()
+        const m = createChiptune(mutedRef.current)
+        m.start()
+        m.stop()
+        music.current = m
+        clearTimeout(restart)
+        restart = setTimeout(() => {
+          if (music.current === m && litRef.current) m.start()
+        }, RESTORE_START_MS)
       }
       music.current?.unlock()
     }
@@ -116,6 +127,7 @@ export default function DsiLab() {
       window.removeEventListener('pagehide', onPageHide)
       document.removeEventListener('visibilitychange', onVisibility)
       for (const g of gestures) document.removeEventListener(g, unlock, true)
+      clearTimeout(restart)
       stop()
       music.current = null
     }
