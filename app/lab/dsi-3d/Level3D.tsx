@@ -44,7 +44,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * Nothing here has a pointer handler, so clicks and drags go to the DSi.
  */
 
-// Keep in step with DsiScene's CAMERA_ELEVATION.
+// The angle the level was laid out for (DsiScene's INTRO_ELEVATION); it is placed for the camera's resting pose, read back from the scene.
 const CAMERA_ELEVATION = 0.7
 // How far the camera looks down on the level itself.
 const GAZE = 0.14
