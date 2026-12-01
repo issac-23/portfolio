@@ -79,13 +79,18 @@ export async function playLaunch(icon: HTMLElement, swap: () => void, animate: b
   try {
     const grows = flat.map(layer => {
       const at = layer.getBoundingClientRect()
+      // The rects are on-screen pixels, but the copy is placed in the layer's own.
+      // They match on the flat page; the 3D lab draws the screen scaled, so
+      // the offsets and size are turned back into layer pixels first.
+      const sx = at.width / (layer.offsetWidth || at.width) || 1
+      const sy = at.height / (layer.offsetHeight || at.height) || 1
       const copy = icon.cloneNode(true) as HTMLElement
       copy.classList.add('dsi-fx-icon')
       Object.assign(copy.style, {
-        left: `${r.left - at.left}px`,
-        top: `${r.top - at.top}px`,
-        width: `${r.width}px`,
-        height: `${r.height}px`,
+        left: `${(r.left - at.left) / sx}px`,
+        top: `${(r.top - at.top) / sy}px`,
+        width: `${r.width / sx}px`,
+        height: `${r.height / sy}px`,
       })
       layer.appendChild(copy)
       drawn.push(copy)

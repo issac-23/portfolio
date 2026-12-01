@@ -106,3 +106,47 @@ test('with reduced motion the DSi is already open and facing front, with the hin
   expect(p.lid).toBeCloseTo(1, 3)
   await expect(page.getByText('Press POWER')).toBeVisible({ timeout: 60_000 })
 })
+
+/**
+ * The camera starts low (the old angle) while the DSi is shut and spinning, and
+ * has risen to its resting angle once the lid is open. LAB_SHOTS=<dir> also saves
+ * a mid-spin and an end screenshot.
+ */
+const elevation = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => (window as unknown as { __dsiLab: { cameraElevation: () => number } }).__dsiLab.cameraElevation())
+const ready = async (page: import('@playwright/test').Page) => {
+  await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'opening', null, { timeout: 60_000 })
+  await expect
+    .poll(() => page.evaluate(() => typeof (window as unknown as { __dsiLab?: { cameraElevation?: unknown } }).__dsiLab?.cameraElevation))
+    .toBe('function')
+}
+const sizes = [
+  { name: 'desktop', width: 1440, height: 900 },
+  { name: 'phone', width: 390, height: 844 },
+]
+
+for (const size of sizes) {
+  test(`the camera starts at the low angle, rises while the DSi turns, and rests high once open (${size.name})`, async ({ page }) => {
+    await page.setViewportSize({ width: size.width, height: size.height })
+    const shots = process.env.LAB_SHOTS
+    const snap = (tag: string) => (shots ? page.screenshot({ path: `${shots}/intro-rise-${size.name}-${tag}.png` }) : undefined)
+
+    await page.goto('/lab/dsi-3d?freeze=0')
+    await ready(page)
+    expect(await elevation(page)).toBeCloseTo(0.7, 3)
+    await snap('start')
+
+    await page.goto('/lab/dsi-3d?freeze=1100')
+    await ready(page)
+    const mid = await elevation(page)
+    expect(mid).toBeGreaterThan(0.7 + 0.01)
+    expect(mid).toBeLessThan(0.95 - 0.01)
+    await snap('mid-spin')
+
+    await page.goto('/lab/dsi-3d')
+    await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
+    expect(await elevation(page)).toBeCloseTo(0.95, 3)
+    await expect(page.getByText('Press POWER')).toBeVisible({ timeout: 60_000 })
+    await snap('end')
+  })
+}

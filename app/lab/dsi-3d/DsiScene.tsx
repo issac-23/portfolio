@@ -58,6 +58,8 @@ const CLOSED_SCALE = 0.85
 // Where the camera sits, as an angle above the table, and how much of the view
 // the open model may fill (NDC, 1 is the edge). The bottom edge leaves room for the credit line.
 const CAMERA_ELEVATION = 0.95
+// While the DSi is shut and spinning the camera sits lower, at this angle, and rises to CAMERA_ELEVATION as it turns round.
+const INTRO_ELEVATION = 0.7
 const FILL_X = 0.97
 const FILL_Y = 0.9
 // The live screens are laid out at this many CSS px and scaled onto the model.
@@ -420,46 +422,70 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
   // height, a tall phone by width, so the distance is worked out from the
   // window's aspect rather than fixed.
   const aspect = useThree(s => s.size.width / Math.max(1, s.size.height))
+  // The camera's two poses: the intro's low one and the resting one, blended by
+  // how far round the DSi has turned (`rise`, 0 to 1). Level3D reads the resting
+  // pose back from the camera's userData, never a mid-rise position.
+  const poses = useRef<{ from: { pos: Vector3; target: Vector3 }; to: { pos: Vector3; target: Vector3 } } | null>(null)
+  const rise = useRef(still ? 1 : 0)
+  const applyCamera = () => {
+    const ps = poses.current
+    if (!ps) return
+    const cam = camera as PerspectiveCamera
+    const t = rise.current
+    if (t >= 1) {
+      cam.position.copy(ps.to.pos)
+      aim.current.copy(ps.to.target)
+    } else {
+      cam.position.lerpVectors(ps.from.pos, ps.to.pos, t)
+      aim.current.lerpVectors(ps.from.target, ps.to.target, t)
+    }
+    cam.lookAt(aim.current)
+  }
   useEffect(() => {
     const cam = camera as PerspectiveCamera
-    const dir = new Vector3(0, Math.sin(CAMERA_ELEVATION), Math.cos(CAMERA_ELEVATION))
-    const up = new Vector3(0, Math.cos(CAMERA_ELEVATION), -Math.sin(CAMERA_ELEVATION))
     const tanV = Math.tan((cam.fov * Math.PI) / 360)
     const tanH = tanV * aspect
-    // For a point at x across, y up and z toward the camera, the camera at
-    // distance d sees it at depth d - z, and it must satisfy |x| <= FILL * tan * depth.
-    // The camera looks at the middle of the model's height, so the spare room is even.
     const p = rig.points
     const n = p.length / 3
     const ys = new Float32Array(n)
     const zs = new Float32Array(n)
-    for (let i = 0; i < n; i++) {
-      ys[i] = p[i * 3 + 1] * up.y + p[i * 3 + 2] * up.z
-      zs[i] = p[i * 3 + 1] * dir.y + p[i * 3 + 2] * dir.z
-    }
-    // Near parts look bigger, so the middle of the height is nudged until the
-    // gaps above and below the model match.
-    let mid = 0
-    let d = 1
-    for (let pass = 0; pass < 4; pass++) {
-      d = 1
-      for (let i = 0; i < n; i++) d = Math.max(d, zs[i] + Math.abs(p[i * 3]) / (FILL_X * tanH), zs[i] + Math.abs(ys[i] - mid) / (FILL_Y * tanV))
-      let top = -Infinity
-      let bottom = Infinity
+    const fit = (elevation: number) => {
+      const dir = new Vector3(0, Math.sin(elevation), Math.cos(elevation))
+      const up = new Vector3(0, Math.cos(elevation), -Math.sin(elevation))
+      // For a point at x across, y up and z toward the camera, the camera at
+      // distance d sees it at depth d - z, and it must satisfy |x| <= FILL * tan * depth.
+      // The camera looks at the middle of the model's height, so the spare room is even.
       for (let i = 0; i < n; i++) {
-        const v = (ys[i] - mid) / ((d - zs[i]) * tanV)
-        top = Math.max(top, v)
-        bottom = Math.min(bottom, v)
+        ys[i] = p[i * 3 + 1] * up.y + p[i * 3 + 2] * up.z
+        zs[i] = p[i * 3 + 1] * dir.y + p[i * 3 + 2] * dir.z
       }
-      mid += ((top + bottom) / 2) * d * tanV
+      // Near parts look bigger, so the middle of the height is nudged until the
+      // gaps above and below the model match.
+      let mid = 0
+      let d = 1
+      for (let pass = 0; pass < 4; pass++) {
+        d = 1
+        for (let i = 0; i < n; i++) d = Math.max(d, zs[i] + Math.abs(p[i * 3]) / (FILL_X * tanH), zs[i] + Math.abs(ys[i] - mid) / (FILL_Y * tanV))
+        let top = -Infinity
+        let bottom = Infinity
+        for (let i = 0; i < n; i++) {
+          const v = (ys[i] - mid) / ((d - zs[i]) * tanV)
+          top = Math.max(top, v)
+          bottom = Math.min(bottom, v)
+        }
+        mid += ((top + bottom) / 2) * d * tanV
+      }
+      for (let i = 0; i < n; i++) d = Math.max(d, zs[i] + Math.abs(p[i * 3]) / (FILL_X * tanH), zs[i] + Math.abs(ys[i] - mid) / (FILL_Y * tanV))
+      const target = up.clone().multiplyScalar(mid)
+      return { pos: dir.multiplyScalar(d).add(target), target }
     }
-    for (let i = 0; i < n; i++) d = Math.max(d, zs[i] + Math.abs(p[i * 3]) / (FILL_X * tanH), zs[i] + Math.abs(ys[i] - mid) / (FILL_Y * tanV))
-    const target = up.clone().multiplyScalar(mid)
-    aim.current.copy(target)
+    const to = fit(CAMERA_ELEVATION)
+    poses.current = { from: fit(INTRO_ELEVATION), to }
+    camera.userData.rest = { y: to.pos.y, z: to.pos.z }
     cam.aspect = aspect
-    cam.position.copy(dir).multiplyScalar(d).add(target)
-    cam.lookAt(target)
+    applyCamera()
     cam.updateProjectionMatrix()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rig, camera, aspect])
 
   // For the headless checks: where the power button is on screen.
@@ -509,6 +535,7 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
     if (openedRef.current) return
     skipped.current = true
     pose.current = { yaw: 0, lid: 1 }
+    rise.current = 1
     setOpen(1)
     reveal()
   }
@@ -519,7 +546,12 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
   // For the headless checks: the opening's pose, without any drag on top.
   useEffect(() => {
     hooks().introPose = () => ({ yaw: pose.current.yaw, lid: pose.current.lid })
-  }, [])
+    // The camera's angle above the table (from where it sits against where it looks).
+    hooks().cameraElevation = () => {
+      const v = camera.position.clone().sub(aim.current)
+      return Math.atan2(v.y, v.z)
+    }
+  }, [camera])
 
   useFrame((_, dt) => {
     const el = pivot.current
@@ -539,6 +571,9 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
     const turn = still ? 1 : easeInOut(unit((elapsed - HOLD_SECONDS) / TURN_SECONDS))
     const lid = still ? 1 : easeOutCubic(unit((elapsed - LID_START) / LID_SECONDS))
     pose.current = { yaw: (1 - turn) * INTRO_YAW, lid }
+    // The camera climbs as the DSi turns round, and rests once the intro is over.
+    rise.current = done ? 1 : turn
+    applyCamera()
     if (done) reveal()
     setOpen(lid)
 
