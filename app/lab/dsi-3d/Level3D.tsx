@@ -241,48 +241,6 @@ interface LightU {
   uSunDir: { value: Vector3 }
   uToLevel: { value: Matrix3 }
 }
-/**
- * The matte things (ground, hills, bricks, rocks, wood, walls, mountains) are drawn unlit and shaded by the same sky, sun and rim
- * terms in a few lines of shader: a full-screen meadow through a physically based shader with five scene lights is far
- * costlier per pixel, and software GL (headless runs, some laptops) cannot keep up.
- */
-function matteShader(m: MeshBasicMaterial, u: LightU) {
-  m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, u)
-    // The basic vertex shader only works out normals for env maps, so do it here (instancing included).
-    sh.vertexShader = sh.vertexShader
-      .replace('void main() {', 'varying vec3 vNv;\nvoid main() {')
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vec3 objN = normal;
-        #ifdef USE_INSTANCING
-          mat3 im = mat3(instanceMatrix);
-          objN = im * (objN / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2])));
-        #endif
-        vNv = normalMatrix * objN;`,
-      )
-    sh.fragmentShader = sh.fragmentShader
-      .replace('void main() {', 'uniform vec3 uSky;\nuniform vec3 uGround;\nuniform vec3 uSun;\nuniform vec3 uRim;\nuniform vec3 uSunDir;\nuniform mat3 uToLevel;\nvarying vec3 vNv;\nvoid main() {')
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        {
-          vec3 nv = normalize(vNv);
-          vec3 wn = normalize(uToLevel * (vec4(nv, 0.0) * viewMatrix).xyz);
-          float up = wn.y * 0.5 + 0.5;
-          vec3 add = mix(uGround, uSky, up);
-          float nl = dot(wn, uSunDir);
-          add += uSun * (0.1 + 0.42 * smoothstep(-0.05, 0.2, nl) + 0.48 * smoothstep(0.38, 0.62, nl));
-          add += uRim * pow(1.0 - clamp(nv.z, 0.0, 1.0), 3.0) * (0.3 + 0.7 * up);
-          diffuseColor.rgb *= add;
-        }`,
-      )
-  }
-  m.customProgramCacheKey = () => 'level-matte'
-  return m
-}
-
 function litShader<M extends MeshStandardMaterial>(m: M, u: LightU, ibl = false) {
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u)
@@ -372,10 +330,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     uSunDir: { value: new Vector3(...P.sunDir).normalize() },
     uToLevel: { value: new Matrix3().setFromMatrix4(new Matrix4().makeRotationX(-tilt)) },
   }
-  const std = (o: ConstructorParameters<typeof MeshStandardMaterial>[0], ibl = false) =>
-    ibl
-      ? litShader(track(new MeshStandardMaterial({ toneMapped: false, envMapIntensity: 0.12, ...o })), U, true)
-      : matteShader(track(new MeshBasicMaterial({ toneMapped: false, map: o?.map, color: o?.color, vertexColors: o?.vertexColors, side: o?.side })), U)
+  const std = (o: ConstructorParameters<typeof MeshStandardMaterial>[0], ibl = false) => litShader(track(new MeshStandardMaterial({ toneMapped: false, envMapIntensity: 0.12, ...o })), U, ibl)
   // Materials, each with the maps painted for it.
   const grassMat = std({ vertexColors: true, map: T.grass.map, roughness: 0.95 })
   const hillMat = std({ vertexColors: true, map: T.hill.map, roughness: 0.95 })
