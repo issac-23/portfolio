@@ -272,6 +272,13 @@ export default function DsiLab() {
               data-testid="theme-toggle"
               className="rounded-full bg-[#0e4155]/85 px-3 py-1.5 text-xs text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0e4155]"
             >
+              <svg aria-hidden="true" viewBox="0 0 16 16" className="mr-1 inline-block h-3 w-3 align-[-1px]" fill="currentColor">
+                {night ? (
+                  <path d="M8 3.2a1 1 0 0 1-1-1V1a1 1 0 1 1 2 0v1.2a1 1 0 0 1-1 1Zm0 9.6a1 1 0 0 1 1 1V15a1 1 0 1 1-2 0v-1.2a1 1 0 0 1 1-1ZM3.2 8a1 1 0 0 1-1 1H1a1 1 0 1 1 0-2h1.2a1 1 0 0 1 1 1Zm9.6 0a1 1 0 0 1 1-1H15a1 1 0 1 1 0 2h-1.2a1 1 0 0 1-1-1ZM8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" />
+                ) : (
+                  <path d="M6.2 1.3A6.8 6.8 0 1 0 14.7 9.8 5.4 5.4 0 0 1 6.2 1.3Z" />
+                )}
+              </svg>
               {night ? 'Day' : 'Night'}
             </button>
             <button
