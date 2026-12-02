@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import {
   AdditiveBlending,
@@ -1274,6 +1274,7 @@ export default function Level3D({ still }: { still: boolean }) {
   // (height and distance) is read back, and the level is laid out again if it moved.
   const [camAt, setCamAt] = useState<[number, number] | null>(null)
   const [introAt, setIntroAt] = useState<[number, number] | null>(null)
+  const frames = useRef(0)
   // The canvas size in px, to the nearest 40, so the level knows where the Music button sits without rebuilding at every step.
   const pxKey = useThree(st => `${Math.max(1, Math.round(st.size.width / 40)) * 40}x${Math.max(1, Math.round(st.size.height / 40)) * 40}`)
   const px = useMemo(() => pxKey.split('x').map(Number) as [number, number], [pxKey])
@@ -1351,6 +1352,8 @@ export default function Level3D({ still }: { still: boolean }) {
   useFrame((_, dt) => {
     // The resting pose DsiScene fits, not the camera's position mid-way through the opening rise.
     const { y, z } = (camera.userData.rest as { y: number; z: number } | undefined) ?? camera.position
+    // The first build waits a few frames, so the DSi is up and answering before the level's textures are painted.
+    if (!camAt && ++frames.current < 12) return
     if (!camAt || Math.abs(y - camAt[0]) > 0.05 || Math.abs(z - camAt[1]) > 0.05) setCamAt([Math.round(y * 100) / 100, Math.round(z * 100) / 100])
     const intro = camera.userData.intro as { y: number; z: number } | undefined
     if (intro && (!introAt || Math.abs(intro.y - introAt[0]) > 0.05 || Math.abs(intro.z - introAt[1]) > 0.05)) setIntroAt([Math.round(intro.y * 100) / 100, Math.round(intro.z * 100) / 100])

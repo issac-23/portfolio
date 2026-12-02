@@ -29,7 +29,7 @@ function makeCanvas(w: number, h = w) {
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
-  return { c, x: c.getContext('2d')! }
+  return { c, x: c.getContext('2d', { willReadFrequently: true })! }
 }
 
 /** Tileable value noise on a cx by cy lattice, 0..1. */
@@ -169,18 +169,18 @@ export interface Maps {
 
 /** Mown-lawn grass: bright and smooth, with soft alternating stripes and a few paler flecks. No noise to speak of. */
 function grass(): Maps {
-  const S = 512
+  const S = 256
   const r = rng(101)
   const albedo = paint(S, S, (_i, _x, y) => {
-    const band = Math.floor(y / 64) % 2
+    const band = Math.floor(y / 32) % 2
     const l = band ? 0.97 : 1
     return [l * 0.98, l, l * 0.9]
   })
   const a = albedo.getContext('2d')!
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 45; i++) {
     const px = r() * S
     const py = r() * S
-    const rad = 3 + r() * 5
+    const rad = 2 + r() * 3
     wrapped(S, px, py, 12, (x, y) => {
       a.fillStyle = 'rgba(255,255,230,0.2)'
       a.beginPath(); a.ellipse(x, y, rad * 1.6, rad, 0, 0, Math.PI * 2); a.fill()
@@ -191,17 +191,17 @@ function grass(): Maps {
 
 /** Hill skin: smooth, with a pattern of soft spots in staggered rows, like a toy. */
 function hillSkin(): Maps {
-  const S = 512
+  const S = 256
   const { c, x } = makeCanvas(S)
   x.fillStyle = '#ffffff'
   x.fillRect(0, 0, S, S)
   for (let row = 0; row < 8; row++) {
     for (let k = 0; k < 8; k++) {
-      const px = (k + (row % 2 ? 0.5 : 0)) * 64 + 32
-      const py = row * 64 + 32
-      wrapped(S, px, py, 24, (ax, ay) => {
+      const px = (k + (row % 2 ? 0.5 : 0)) * 32 + 16
+      const py = row * 32 + 16
+      wrapped(S, px, py, 12, (ax, ay) => {
         x.fillStyle = 'rgba(70,150,60,0.22)'
-        x.beginPath(); x.arc(ax, ay, 15, 0, Math.PI * 2); x.fill()
+        x.beginPath(); x.arc(ax, ay, 7.5, 0, Math.PI * 2); x.fill()
       })
     }
   }
@@ -209,6 +209,7 @@ function hillSkin(): Maps {
 }
 
 interface BlockOpts {
+  size?: number
   seed: number
   rows: number
   /** Block widths as fractions of the tile; a block is picked from these in turn or at random. */
@@ -231,7 +232,7 @@ interface BlockOpts {
 
 /** Brick, or cut stone: blocks in rows with mortar between, a tint per block, chipped corners; with height, normal and optional roughness. */
 function blocks(o: BlockOpts): Maps {
-  const S = 512
+  const S = o.size ?? 512
   const r = rng(o.seed)
   const rowH = S / o.rows
   const grainN = fbm(S, S, 24, 3, r)
@@ -344,12 +345,12 @@ function blocks(o: BlockOpts): Maps {
 
 /** Rounded rock: a few smooth bands of lighter and darker stone, no cracks. */
 function rock(): Maps {
-  const S = 512
+  const S = 256
   const r = rng(303)
   const wob = fbm(S, S, 2, 2, r)
   const layers = [1, 0.86, 0.96, 0.8, 0.92, 0.84]
   const albedo = paint(S, S, (i, _x, py) => {
-    const v = ((py + wob[i] * 50) / S) * 6
+    const v = ((py + wob[i] * 25) / S) * 6
     const l = layers[((Math.floor(v) % 6) + 6) % 6]
     return [l * 1.02, l * 0.98, l * 0.93]
   })
@@ -358,14 +359,14 @@ function rock(): Maps {
 
 /** Wood planks laid along u: flat warm colour, a dark seam between planks and a few clean grain lines. */
 function wood(): Maps {
-  const S = 512
+  const S = 256
   const r = rng(404)
   const plankH = S / 4
   const tints = [1, 0.92, 1.05, 0.96]
   const albedo = paint(S, S, (_i, _x, py) => {
     const p = Math.floor(py / plankH)
     const inP = py - p * plankH
-    const seam = inP < 5 ? 0.55 : 1
+    const seam = inP < 3 ? 0.55 : 1
     const l = 0.9 * tints[p] * seam
     return [l, l * 0.82, l * 0.6]
   })
@@ -373,14 +374,14 @@ function wood(): Maps {
   a.lineCap = 'round'
   for (let p = 0; p < 4; p++) {
     for (let n = 0; n < 4; n++) {
-      const y = p * plankH + 18 + r() * (plankH - 36)
+      const y = p * plankH + 9 + r() * (plankH - 18)
       const x0 = r() * S
       a.strokeStyle = 'rgba(110,64,28,0.28)'
-      a.lineWidth = 2.5
+      a.lineWidth = 1.5
       for (const ox of [0, -S]) {
         a.beginPath()
         a.moveTo(x0 + ox, y)
-        a.bezierCurveTo(x0 + ox + 60, y - 6, x0 + ox + 120, y + 6, x0 + ox + 190 + r() * 80, y)
+        a.bezierCurveTo(x0 + ox + 30, y - 3, x0 + ox + 60, y + 3, x0 + ox + 95 + r() * 40, y)
         a.stroke()
       }
     }
@@ -470,7 +471,7 @@ function goldBlock(): Maps {
     x.beginPath(); x.moveTo(r() * S, y); x.lineTo(r() * S, y + (r() - 0.5) * 6); x.stroke()
   }
   const h = readHeight(hc.c)
-  blur(h, S, S, 3)
+  blur(h, S, S, 2)
   return { map: tex(c, true, false), normalMap: normalMap(h, S, S, 5) }
 }
 
@@ -539,7 +540,7 @@ function moonFace() {
 
 /** The stream's skin: bright blue with simple white ripple lines, tileable. */
 function water(): Maps {
-  const S = 512
+  const S = 256
   const r = rng(606)
   const { c, x } = makeCanvas(S)
   const g = x.createLinearGradient(0, 0, 0, S)
@@ -549,17 +550,17 @@ function water(): Maps {
   x.fillStyle = g
   x.fillRect(0, 0, S, S)
   x.lineCap = 'round'
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 20; i++) {
     const px = r() * S
     const py = r() * S
-    const len = 50 + r() * 70
+    const len = 25 + r() * 35
     x.strokeStyle = `rgba(255,255,255,${0.55 + r() * 0.35})`
-    x.lineWidth = 4 + r() * 3
+    x.lineWidth = 2 + r() * 1.5
     for (const ox of [0, -S]) {
       for (const oy of [0, -S, S]) {
         x.beginPath()
         x.moveTo(px + ox, py + oy)
-        x.bezierCurveTo(px + ox + len * 0.3, py + oy - 9, px + ox + len * 0.7, py + oy + 9, px + ox + len, py + oy)
+        x.bezierCurveTo(px + ox + len * 0.3, py + oy - 4.5, px + ox + len * 0.7, py + oy + 4.5, px + ox + len, py + oy)
         x.stroke()
       }
     }
@@ -639,11 +640,11 @@ export function levelTextures(): LevelTextures {
   cached = {
     grass: grass(),
     brick: blocks({
-      seed: 202, rows: 4, widths: [0.5], offset: row => (row % 2 ? 0.25 : 0), random: false, mortar: 16, radius: 14,
+      seed: 202, size: 256, rows: 4, widths: [0.5], offset: row => (row % 2 ? 0.25 : 0), random: false, mortar: 8, radius: 7,
       mortarLum: 0.58, blockLum: 0.97, vary: 0.015, tint: 0.01, chips: 0, grain: 0.0, strength: 2.2,
     }),
     stone: blocks({
-      seed: 212, rows: 8, widths: [0.14, 0.2, 0.26, 0.17], offset: row => (row % 3) * 0.11, random: true, mortar: 8, radius: 6,
+      seed: 212, size: 256, rows: 8, widths: [0.14, 0.2, 0.26, 0.17], offset: row => (row % 3) * 0.11, random: true, mortar: 4, radius: 3,
       mortarLum: 0.7, blockLum: 0.97, vary: 0.04, tint: 0.03, chips: 0, grain: 0.0, strength: 1.4,
     }),
     rock: rock(),
