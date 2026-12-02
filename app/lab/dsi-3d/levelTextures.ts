@@ -167,47 +167,45 @@ export interface Maps {
   roughnessMap?: CanvasTexture
 }
 
-/** Grass seen from above: patches of light and shade, with blade-scale strokes and a bumpy normal. */
+/** Mown-lawn grass: bright and smooth, with soft alternating stripes and a few paler flecks. No noise to speak of. */
 function grass(): Maps {
   const S = 512
   const r = rng(101)
-  const patch = fbm(S, S, 3, 4, r)
-  const patch2 = fbm(S, S, 6, 3, r)
-  const albedo = paint(S, S, (i) => {
-    const l = 0.74 + 0.26 * patch[i]
-    const warm = patch2[i]
-    return [l * (0.9 + 0.14 * warm), l, l * (0.78 + 0.1 * (1 - warm))]
+  const albedo = paint(S, S, (_i, _x, y) => {
+    const band = Math.floor(y / 64) % 2
+    const l = band ? 0.93 : 1
+    return [l * 0.98, l, l * 0.9]
   })
   const a = albedo.getContext('2d')!
-  const hc = makeCanvas(S)
-  hc.x.fillStyle = '#000'
-  hc.x.fillRect(0, 0, S, S)
-  hc.x.lineCap = 'round'
-  for (let i = 0; i < 11000; i++) {
+  for (let i = 0; i < 90; i++) {
     const px = r() * S
     const py = r() * S
-    const len = 5 + r() * 15
-    const ang = -Math.PI / 2 + (r() - 0.5) * 2.1
-    const light = r() < 0.55
-    const w = 1 + r() * 1.6
-    wrapped(S, px, py, 24, (x, y) => {
-      for (const ctx of [a, hc.x]) {
-        ctx.lineWidth = w
-        ctx.beginPath()
-        ctx.moveTo(x, y)
-        ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len)
-      }
-      a.strokeStyle = light ? `rgba(255,255,255,${0.12 + r() * 0.2})` : `rgba(20,40,10,${0.1 + r() * 0.16})`
-      a.stroke()
-      hc.x.strokeStyle = light ? `rgba(255,255,255,${0.2 + r() * 0.4})` : `rgba(0,0,0,${0.3})`
-      hc.x.stroke()
+    const rad = 3 + r() * 5
+    wrapped(S, px, py, 12, (x, y) => {
+      a.fillStyle = 'rgba(255,255,230,0.2)'
+      a.beginPath(); a.ellipse(x, y, rad * 1.6, rad, 0, 0, Math.PI * 2); a.fill()
     })
   }
-  const h = readHeight(hc.c)
-  const lowNoise = fbm(S, S, 16, 2, r)
-  for (let i = 0; i < h.length; i++) h[i] = h[i] * 0.7 + lowNoise[i] * 0.5
-  blur(h, S, S, 1)
-  return { map: tex(albedo, true), normalMap: normalMap(h, S, S, 2.4) }
+  return { map: tex(albedo, true) }
+}
+
+/** Hill skin: smooth, with a pattern of soft spots in staggered rows, like a toy. */
+function hillSkin(): Maps {
+  const S = 512
+  const { c, x } = makeCanvas(S)
+  x.fillStyle = '#ffffff'
+  x.fillRect(0, 0, S, S)
+  for (let row = 0; row < 8; row++) {
+    for (let k = 0; k < 8; k++) {
+      const px = (k + (row % 2 ? 0.5 : 0)) * 64 + 32
+      const py = row * 64 + 32
+      wrapped(S, px, py, 24, (ax, ay) => {
+        x.fillStyle = 'rgba(70,150,60,0.22)'
+        x.beginPath(); x.arc(ax, ay, 15, 0, Math.PI * 2); x.fill()
+      })
+    }
+  }
+  return { map: tex(c, true) }
 }
 
 interface BlockOpts {
@@ -344,78 +342,50 @@ function blocks(o: BlockOpts): Maps {
   return out
 }
 
-/** Rock with horizontal strata, light and dark layers wobbled by noise, with a few vertical cracks. */
+/** Rounded rock: a few smooth bands of lighter and darker stone, no cracks. */
 function rock(): Maps {
   const S = 512
   const r = rng(303)
-  const wob = fbm(S, S, 3, 3, r)
-  const fine = fbm(S, S, 32, 3, r)
-  const layers = [0.95, 0.78, 0.88, 0.66, 0.82, 0.72]
-  const hgt = new Float32Array(S * S)
-  const albedo = paint(S, S, (i, px, py) => {
-    const v = ((py + wob[i] * 90) / S) * 12
-    const li = Math.floor(v)
-    const l0 = layers[((li % 6) + 6) % 6]
-    const edge = v - li
-    // A dark seam at each layer boundary.
-    const seam = edge < 0.08 ? 0.72 + edge * 3.5 : 1
-    const l = l0 * seam * (0.88 + 0.24 * fine[i])
-    hgt[i] = l0 * 0.5 + fine[i] * 0.5 + (edge < 0.08 ? -0.35 : 0)
-    return [l * 1.02, l * 0.97, l * 0.92]
+  const wob = fbm(S, S, 2, 2, r)
+  const layers = [1, 0.86, 0.96, 0.8, 0.92, 0.84]
+  const albedo = paint(S, S, (i, _x, py) => {
+    const v = ((py + wob[i] * 50) / S) * 6
+    const l = layers[((Math.floor(v) % 6) + 6) % 6]
+    return [l * 1.02, l * 0.98, l * 0.93]
   })
-  const a = albedo.getContext('2d')!
-  a.strokeStyle = 'rgba(30,20,15,0.38)'
-  a.lineWidth = 1.5
-  for (let n = 0; n < 14; n++) {
-    let px = r() * S
-    let py = r() * S
-    a.beginPath()
-    a.moveTo(px, py)
-    for (let s = 0; s < 7; s++) {
-      px += (r() - 0.5) * 22
-      py += 12 + r() * 20
-      a.lineTo(px, py)
-    }
-    a.stroke()
-  }
-  blur(hgt, S, S, 1)
-  return { map: tex(albedo, true), normalMap: normalMap(hgt, S, S, 3.2) }
+  return { map: tex(albedo, true) }
 }
 
-/** Wood planks laid along u, with grain, seams, tint per plank and a few knots. */
+/** Wood planks laid along u: flat warm colour, a dark seam between planks and a few clean grain lines. */
 function wood(): Maps {
   const S = 512
   const r = rng(404)
-  const grain = fbm(S, S, 3, 3, r, 1)
-  const stretch = noise(S, S, 2, 96, r)
-  const stretch2 = noise(S, S, 3, 40, r)
   const plankH = S / 4
-  const tints = [1, 0.9, 1.06, 0.95]
-  const hgt = new Float32Array(S * S)
-  const albedo = paint(S, S, (i, px, py) => {
+  const tints = [1, 0.92, 1.05, 0.96]
+  const albedo = paint(S, S, (_i, _x, py) => {
     const p = Math.floor(py / plankH)
     const inP = py - p * plankH
-    const seam = inP < 4 ? 0.45 : inP > plankH - 3 ? 0.8 : 1
-    const g = 0.5 + 0.5 * Math.sin(stretch[i] * 22 + stretch2[i] * 9 + grain[i] * 3)
-    const l = (0.74 + 0.2 * g) * tints[p] * seam
-    hgt[i] = 0.55 + g * 0.25 - (inP < 4 ? 0.4 : 0)
-    return [l * 1.0, l * 0.82, l * 0.6]
+    const seam = inP < 5 ? 0.55 : 1
+    const l = 0.9 * tints[p] * seam
+    return [l, l * 0.82, l * 0.6]
   })
   const a = albedo.getContext('2d')!
-  for (let n = 0; n < 5; n++) {
-    const kx = r() * S
-    const ky = (Math.floor(r() * 4) + 0.5) * plankH
-    wrapped(S, kx, ky, 40, (x, y) => {
-      for (let k = 4; k > 0; k--) {
-        a.fillStyle = `rgba(70,40,20,${0.12 + (4 - k) * 0.06})`
+  a.lineCap = 'round'
+  for (let p = 0; p < 4; p++) {
+    for (let n = 0; n < 4; n++) {
+      const y = p * plankH + 18 + r() * (plankH - 36)
+      const x0 = r() * S
+      a.strokeStyle = 'rgba(110,64,28,0.28)'
+      a.lineWidth = 2.5
+      for (const ox of [0, -S]) {
         a.beginPath()
-        a.ellipse(x, y, k * 7, k * 3.6, 0, 0, Math.PI * 2)
-        a.fill()
+        a.moveTo(x0 + ox, y)
+        a.bezierCurveTo(x0 + ox + 60, y - 6, x0 + ox + 120, y + 6, x0 + ox + 190 + r() * 80, y)
+        a.stroke()
       }
-    })
+    }
   }
-  blur(hgt, S, S, 1)
-  return { map: tex(albedo, true), normalMap: normalMap(hgt, S, S, 2.2) }
+  return { map: tex(albedo, true) }
 }
 
 /** A gold block's face: bevelled frame, four rivets and an embossed sun. */
@@ -504,7 +474,7 @@ function goldBlock(): Maps {
   return { map: tex(c, true, false), normalMap: normalMap(h, S, S, 5) }
 }
 
-/** A coin face: a gold disc, a rim ring and an embossed star. */
+/** A coin face: a gold disc, a plain rim and an embossed spiral. */
 function coinFace() {
   const S = 256
   const { c, x } = makeCanvas(S)
@@ -515,41 +485,86 @@ function coinFace() {
   x.fillStyle = g
   x.fillRect(0, 0, S, S)
   x.strokeStyle = 'rgba(150,90,5,0.85)'
-  x.lineWidth = 12
-  x.beginPath(); x.arc(S / 2, S / 2, S * 0.4, 0, Math.PI * 2); x.stroke()
-  x.strokeStyle = 'rgba(255,248,200,0.8)'
-  x.lineWidth = 3
-  x.beginPath(); x.arc(S / 2, S / 2, S * 0.4 - 7, 0, Math.PI * 2); x.stroke()
-  const star = (ox: number, oy: number, fill: string) => {
-    x.fillStyle = fill
+  x.lineWidth = 10
+  x.beginPath(); x.arc(S / 2, S / 2, S * 0.43, 0, Math.PI * 2); x.stroke()
+  const spiral = (ox: number, oy: number, stroke: string, w: number) => {
+    x.strokeStyle = stroke
+    x.lineWidth = w
+    x.lineCap = 'round'
     x.beginPath()
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2 - Math.PI / 2
-      const rad = i % 2 ? 32 : 78
-      x.lineTo(S / 2 + ox + Math.cos(a) * rad, S / 2 + oy + Math.sin(a) * rad)
+    for (let i = 0; i <= 140; i++) {
+      const t = (i / 140) * Math.PI * 5.2
+      const rad = 7 + t * 6.2
+      const px = S / 2 + ox + Math.cos(t) * rad
+      const py = S / 2 + oy + Math.sin(t) * rad
+      if (i) x.lineTo(px, py)
+      else x.moveTo(px, py)
     }
-    x.closePath()
-    x.fill()
+    x.stroke()
   }
-  star(3, 4, 'rgba(120,70,0,0.6)')
-  star(-2, -2, 'rgba(255,250,210,0.8)')
-  star(0, 0, '#f0b724')
+  spiral(3, 4, 'rgba(120,70,0,0.6)', 17)
+  spiral(-2, -2, 'rgba(255,250,210,0.8)', 17)
+  spiral(0, 0, '#eeb523', 15)
   return tex(c, true, false)
 }
 
-/** Ripples for the stream: soft, stretched along u. */
-function ripples(): Maps {
+/** The moon: a pale disc with soft darker seas and a few craters. */
+function moonFace() {
+  const S = 256
+  const r = rng(808)
+  const { c, x } = makeCanvas(S)
+  x.fillStyle = '#efe8cc'
+  x.fillRect(0, 0, S, S)
+  for (let i = 0; i < 9; i++) {
+    const px = S * (0.2 + r() * 0.6)
+    const py = S * (0.2 + r() * 0.6)
+    const rad = 16 + r() * 34
+    const g = x.createRadialGradient(px, py, 0, px, py, rad)
+    g.addColorStop(0, 'rgba(150,140,110,0.34)')
+    g.addColorStop(1, 'rgba(150,140,110,0)')
+    x.fillStyle = g
+    x.fillRect(px - rad, py - rad, rad * 2, rad * 2)
+  }
+  for (let i = 0; i < 16; i++) {
+    const px = S * (0.12 + r() * 0.76)
+    const py = S * (0.12 + r() * 0.76)
+    const rad = 4 + r() * 11
+    x.fillStyle = 'rgba(120,112,88,0.28)'
+    x.beginPath(); x.arc(px, py, rad, 0, Math.PI * 2); x.fill()
+    x.fillStyle = 'rgba(255,252,235,0.45)'
+    x.beginPath(); x.arc(px - rad * 0.22, py - rad * 0.22, rad * 0.78, 0, Math.PI * 2); x.fill()
+  }
+  return tex(c, true, false)
+}
+
+/** The stream's skin: bright blue with simple white ripple lines, tileable. */
+function water(): Maps {
   const S = 512
   const r = rng(606)
-  const a = fbm(S, S, 4, 4, r, 3)
-  const b = fbm(S, S, 9, 3, r, 2)
-  const h = new Float32Array(S * S)
-  for (let i = 0; i < h.length; i++) {
-    const v = a[i] * 0.7 + b[i] * 0.4
-    h[i] = 0.5 + 0.5 * Math.sin(v * 20)
+  const { c, x } = makeCanvas(S)
+  const g = x.createLinearGradient(0, 0, 0, S)
+  g.addColorStop(0, '#3aa6f2')
+  g.addColorStop(0.5, '#2f98ea')
+  g.addColorStop(1, '#3aa6f2')
+  x.fillStyle = g
+  x.fillRect(0, 0, S, S)
+  x.lineCap = 'round'
+  for (let i = 0; i < 26; i++) {
+    const px = r() * S
+    const py = r() * S
+    const len = 50 + r() * 70
+    x.strokeStyle = `rgba(255,255,255,${0.55 + r() * 0.35})`
+    x.lineWidth = 4 + r() * 3
+    for (const ox of [0, -S]) {
+      for (const oy of [0, -S, S]) {
+        x.beginPath()
+        x.moveTo(px + ox, py + oy)
+        x.bezierCurveTo(px + ox + len * 0.3, py + oy - 9, px + ox + len * 0.7, py + oy + 9, px + ox + len, py + oy)
+        x.stroke()
+      }
+    }
   }
-  blur(h, S, S, 1)
-  return { normalMap: normalMap(h, S, S, 1.6) }
+  return { map: tex(c, true) }
 }
 
 /** Streaks of falling water: a blue sheet with white threads, tileable top to bottom. */
@@ -604,7 +619,9 @@ export interface LevelTextures {
   wood: Maps
   gold: Maps
   coin: CanvasTexture
-  ripples: Maps
+  moon: CanvasTexture
+  water: Maps
+  hill: Maps
   fall: CanvasTexture
   mist: CanvasTexture
   blob: CanvasTexture
@@ -618,20 +635,22 @@ export function levelTextures(): LevelTextures {
     grass: grass(),
     brick: blocks({
       seed: 202, rows: 4, widths: [0.5], offset: row => (row % 2 ? 0.25 : 0), random: false, mortar: 16, radius: 14,
-      mortarLum: 0.74, blockLum: 0.9, vary: 0.09, tint: 0.07, chips: 3, grain: 0.1, roughness: [0.7, 0.9], strength: 4,
+      mortarLum: 0.7, blockLum: 0.97, vary: 0.05, tint: 0.04, chips: 0, grain: 0.0, strength: 2.2,
     }),
     stone: blocks({
       seed: 212, rows: 8, widths: [0.14, 0.2, 0.26, 0.17], offset: row => (row % 3) * 0.11, random: true, mortar: 8, radius: 6,
-      mortarLum: 0.62, blockLum: 0.9, vary: 0.09, tint: 0.05, chips: 2, grain: 0.18, strength: 3.5,
+      mortarLum: 0.7, blockLum: 0.97, vary: 0.04, tint: 0.03, chips: 0, grain: 0.0, strength: 1.4,
     }),
     rock: rock(),
     wood: wood(),
     gold: goldBlock(),
     coin: coinFace(),
-    ripples: ripples(),
+    moon: moonFace(),
+    water: water(),
+    hill: hillSkin(),
     fall: fall(),
     mist: soft('255,255,255', 0.55),
-    blob: soft('0,0,0', 0.5),
+    blob: soft('0,0,0', 0.8),
   }
   return cached
 }
