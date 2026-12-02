@@ -173,7 +173,7 @@ function grass(): Maps {
   const r = rng(101)
   const albedo = paint(S, S, (_i, _x, y) => {
     const band = Math.floor(y / 64) % 2
-    const l = band ? 0.93 : 1
+    const l = band ? 0.97 : 1
     return [l * 0.98, l, l * 0.9]
   })
   const a = albedo.getContext('2d')!
@@ -567,34 +567,39 @@ function water(): Maps {
   return { map: tex(c, true) }
 }
 
-/** Streaks of falling water: a blue sheet with white threads, tileable top to bottom. */
+/** Falling water: wide, smooth bands of two blues with a few soft white stripes, tileable top to bottom. */
 function fall() {
   const W = 256
   const H = 512
   const r = rng(707)
   const { c, x } = makeCanvas(W, H)
-  const g = x.createLinearGradient(0, 0, W, 0)
-  g.addColorStop(0, '#5cc0f2')
-  g.addColorStop(0.5, '#7fd3fa')
-  g.addColorStop(1, '#5cc0f2')
-  x.fillStyle = g
+  x.fillStyle = '#58b9f4'
   x.fillRect(0, 0, W, H)
-  for (let i = 0; i < 150; i++) {
+  // Wide soft bands, running down.
+  for (let i = 0; i < 6; i++) {
+    const px = (i / 6) * W + (r() - 0.5) * 12
+    const w = 22 + r() * 22
+    const g = x.createLinearGradient(px, 0, px + w, 0)
+    g.addColorStop(0, 'rgba(120,205,250,0)')
+    g.addColorStop(0.5, 'rgba(150,222,252,0.85)')
+    g.addColorStop(1, 'rgba(120,205,250,0)')
+    x.fillStyle = g
+    x.fillRect(px, 0, w, H)
+  }
+  // A few broad white streaks with soft sides, long enough to read as flow.
+  for (let i = 0; i < 5; i++) {
     const px = r() * W
+    const w = 8 + r() * 8
     const py = r() * H
-    const w = 1.5 + r() * 6
-    const len = 70 + r() * 260
-    const a = 0.15 + r() * 0.6
+    const len = 140 + r() * 120
     for (const oy of [0, -H, H]) {
-      x.fillStyle = `rgba(255,255,255,${a})`
+      const g = x.createLinearGradient(px, 0, px + w, 0)
+      g.addColorStop(0, 'rgba(255,255,255,0)')
+      g.addColorStop(0.5, 'rgba(255,255,255,0.85)')
+      g.addColorStop(1, 'rgba(255,255,255,0)')
+      x.fillStyle = g
       x.fillRect(px, py + oy, w, len)
     }
-  }
-  for (let i = 0; i < 70; i++) {
-    const px = r() * W
-    const py = r() * H
-    x.fillStyle = 'rgba(30,110,190,0.25)'
-    for (const oy of [0, -H, H]) x.fillRect(px, py + oy, 1 + r() * 3, 60 + r() * 160)
   }
   return tex(c, true)
 }
@@ -635,7 +640,7 @@ export function levelTextures(): LevelTextures {
     grass: grass(),
     brick: blocks({
       seed: 202, rows: 4, widths: [0.5], offset: row => (row % 2 ? 0.25 : 0), random: false, mortar: 16, radius: 14,
-      mortarLum: 0.7, blockLum: 0.97, vary: 0.05, tint: 0.04, chips: 0, grain: 0.0, strength: 2.2,
+      mortarLum: 0.58, blockLum: 0.97, vary: 0.015, tint: 0.01, chips: 0, grain: 0.0, strength: 2.2,
     }),
     stone: blocks({
       seed: 212, rows: 8, widths: [0.14, 0.2, 0.26, 0.17], offset: row => (row % 3) * 0.11, random: true, mortar: 8, radius: 6,
