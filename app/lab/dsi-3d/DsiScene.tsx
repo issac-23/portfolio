@@ -482,6 +482,8 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
     const to = fit(CAMERA_ELEVATION)
     poses.current = { from: fit(INTRO_ELEVATION), to }
     camera.userData.rest = { y: to.pos.y, z: to.pos.z }
+    // The intro's low pose too, so the level can place things for what the camera really sees at the start.
+    camera.userData.intro = { y: poses.current.from.pos.y, z: poses.current.from.pos.z }
     cam.aspect = aspect
     applyCamera()
     cam.updateProjectionMatrix()

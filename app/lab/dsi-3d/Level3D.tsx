@@ -76,15 +76,15 @@ const STREAM_Z = -7
 const DAY = {
   skyTop: '#3d98e4', skyMid: '#86caf6', skyHorizon: '#c4e8fb',
   grass: '#6fd04e', grassHi: '#8ee068', soil: '#d49a6a',
-  brick: ['#e0a070', '#d89468', '#d28a5e', '#e2aa7c'],
+  brick: ['#e29a6c', '#e0986a', '#de9568', '#e29d70'],
   pipe: ['#2fbf49', '#29b343'], rim: '#42d65c',
   hillFar: '#b4e69a', hillNear: '#6ecb55', cloud: '#fbfdff',
   flag: '#e0604f', pole: '#f4f7f1', ball: '#f6cf4a',
   rock: ['#bdb6a8', '#aca498', '#c7bfb0', '#a29b8e'],
   bush: ['#4ea648', '#5dba56', '#439a41'],
   flowers: ['#ffffff', '#ffd84a', '#ff82ac', '#ff5a4a', '#a98bff'],
-  tuft: ['#5fb04c', '#78c45a', '#8fd468', '#4a9c42'],
-  mountain: '#8197bd', snow: '#f7fbff',
+  tuft: ['#7fd45c', '#8ddd66', '#98e670', '#76cc56'],
+  mountain: '#6b8cc6', snow: '#ffffff',
   wall: '#f1e6cf', roof: '#e0643a', trim: '#d6bf94', glass: '#3a4f7a', gate: '#6b5a48', moss: '#86c45c', brass: '#e0a840', bank: '#4f8a3a',
   water: '#ffffff', waterfall: '#ffffff', mist: '#ffffff', wood: '#f0cfa6', coin: '#ffffff', gold: '#ffffff', stone: '#d6ccb8',
   fill: { sky: [0.56, 0.64, 0.76], ground: [0.34, 0.38, 0.24], sun: [0.98, 0.9, 0.72], rim: [0.55, 0.68, 0.9] },
@@ -93,14 +93,14 @@ const DAY = {
 const NIGHT: typeof DAY = {
   skyTop: '#070c1a', skyMid: '#0d1830', skyHorizon: '#1b2d52',
   grass: '#4a8c78', grassHi: '#245036', soil: '#5a5470',
-  brick: ['#8a6a62', '#7e605a', '#745a52', '#90706a'],
+  brick: ['#bd8672', '#b68070', '#b27c6c', '#c08a76'],
   pipe: ['#3d8450', '#357a47'], rim: '#46985c',
   hillFar: '#37677a', hillNear: '#2c6a5e', cloud: '#2d3a5a',
   flag: '#b0605c', pole: '#bcc7da', ball: '#d6b64a',
   rock: ['#6e7488', '#656b80', '#767c92', '#5f6579'],
   bush: ['#2d7a62', '#338a6c', '#276c58'],
   flowers: ['#aeb8d8', '#c9bb5a', '#c4709a', '#c45e56', '#8a78d6'],
-  tuft: ['#3f8a78', '#4c9a84', '#5aa890', '#357868'],
+  tuft: ['#43806e', '#4a8a76', '#52937e', '#3d7867'],
   mountain: '#4a5f94', snow: '#c4d2f0',
   wall: '#8d92b0', roof: '#7a4658', trim: '#6c7090', glass: '#ffd27a', gate: '#2b2a3a', moss: '#4c7a64', brass: '#a58240', bank: '#22392f',
   water: '#3a6b66', waterfall: '#8fb8f0', mist: '#9fb6e0', wood: '#7e88ae', coin: '#ffffff', gold: '#ffffff', stone: '#9097b4',
@@ -125,6 +125,9 @@ interface View {
   tanH: number
   /** 0 for a tall window, where the DSi covers the middle and the level shows above and below it, to 1 for a wide one, where it shows at the sides. */
   wide: number
+  /** The intro's low camera, in the level's frame (the sky and the intro's collisions are placed for what it sees). */
+  iCamY: number
+  iCamZ: number
   /** The level group's world placement and the camera's resting pose, to project points the way the open view sees them. */
   origin: Vector3
   tilt: number
@@ -269,12 +272,12 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   // A point at screen position (nx, ny) in NDC, t units out along the view, and back again.
   const screenAt = (nx: number, ny: number, t: number): [number, number, number] => [
     nx * v.tanH * t,
-    v.camY + t * (ny * TANV * COSG - SING),
-    v.camZ - t * (ny * TANV * SING + COSG),
+    v.iCamY + t * (ny * TANV * COSG - SING),
+    v.iCamZ - t * (ny * TANV * SING + COSG),
   ]
   const toScreen = (p: [number, number, number]) => {
-    const dy = p[1] - v.camY
-    const dz = p[2] - v.camZ
+    const dy = p[1] - v.iCamY
+    const dz = p[2] - v.iCamZ
     const t = -dy * SING - dz * COSG
     return { x: p[0] / (t * v.tanH), y: (dy * COSG - dz * SING) / (t * TANV), t }
   }
@@ -311,7 +314,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   // The flag: on a wide window it stands on the ground at the road's end; on a tall one, where
   // the DSi hides everything near the horizon, it stands on a far hill that rises into the sky above it.
   const flagDepth = v.camZ - FZ
-  const flagBase = (1 - v.wide) * (v.camY + flagDepth * Math.tan((1.1 * Math.PI) / 180))
+  const flagBase = 0.35 * (1 - v.wide) * (v.camY + flagDepth * Math.tan((1.1 * Math.PI) / 180))
   const poleH = v.wide > 0.5 ? 14.6 : 8
   const toDispose: { dispose(): void }[] = []
   const track = <T extends { dispose(): void }>(o: T) => (toDispose.push(o), o)
@@ -343,11 +346,11 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   const brassMat = std({ color: P.brass, metalness: 0.85, roughness: 0.3, envMapIntensity: 1.6 }, true)
   const foamMat = track(new MeshBasicMaterial({ color: dark ? '#7f93b4' : '#ffffff', vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }))
   foamMat.forceSinglePass = true
-  const splashMat = track(new MeshBasicMaterial({ map: T.mist, color: P.mist, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }))
+  const splashMat = track(new MeshBasicMaterial({ map: T.mist, color: P.mist, transparent: true, opacity: dark ? 0.45 : 0.9, depthWrite: false, toneMapped: false }))
   const fallMat = track(new MeshBasicMaterial({ map: T.fall, color: P.waterfall, vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }))
   fallMat.forceSinglePass = true
   const windowMat = track(new MeshBasicMaterial({ color: P.glass, toneMapped: false }))
-  const shadowMat = track(new MeshBasicMaterial({ map: T.blob, transparent: true, opacity: P.shadow, depthWrite: false, toneMapped: false, color: '#0c1a14', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))
+  const shadowMat = track(new MeshBasicMaterial({ map: T.blob, transparent: true, opacity: P.shadow * 1.4, depthWrite: false, toneMapped: false, color: '#0c1a14', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))
   shadowMat.forceSinglePass = true
   const flat = track(new MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: DoubleSide }))
   const instances: InstancedMesh[] = []
@@ -380,10 +383,10 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   }
   const cut = (b: Rect) => (b[0] < -0.97 && b[2] > -0.97) || (b[0] < 0.97 && b[2] > 0.97) || (b[1] < -0.97 && b[3] > -0.97) || (b[1] < 0.97 && b[3] > 0.97)
   /** A prop of this half-width, height above and depth below its point is clear of the DSi and the button in both poses (and, if asked, whole in the frame). */
-  const clearOf = (p: [number, number, number], hw: number, up: number, down: number, edges: boolean) => {
+  const clearOf = (p: [number, number, number], hw: number, up: number, down: number, edges: boolean, pad = 0) => {
     for (const [proj, rects] of [[toScreen, [introRect]], [toOpen, openRects]] as const) {
       const b = boxFor(proj, p, hw, up, down)
-      if (rects.some(rr => overlaps(b, rr)) || overlaps(b, buttonBox)) return false
+      if (rects.some(rr => overlaps(b, [rr[0] - pad, rr[1] - pad, rr[2] + pad, rr[3] + pad])) || overlaps(b, buttonBox)) return false
       if (edges && cut(b)) return false
     }
     return true
@@ -525,17 +528,17 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   blocks.push(...bricks)
 
   // One deliberate arc of coins down the middle of the path, standing on edge and spinning slowly.
-  for (let i = 0; i < 9; i++) {
-    const t = i / 8
-    const z = -10 - t * 20
+  for (let i = 0; i < 5; i++) {
+    const t = i / 4
+    const z = -9 - t * 9
     const cx = pathX(z)
-    const y = 1.2 + Math.sin(Math.PI * t) * 2.6
-    if (inStream(cx, z, 1) || !clearOf([cx, y, z], 0.5, 0.5, 0.5, true)) continue
+    const y = 1.3 + Math.sin(Math.PI * t) * 1.9
+    if (inStream(cx, z, 1) || !clearOf([cx, y, z], 0.5, 0.5, 0.5, true, 0.08)) continue
     coins.push({ p: [cx, y, z], s: [1, 1, 1], ry: 0.5 })
   }
   const coinGeo = track(new CylinderGeometry(0.42, 0.42, 0.1, 22).rotateX(Math.PI / 2))
   const coinMesh = add(coinGeo, coinMat, coins)
-  const coinPhase = coins.map((_, i) => i * 0.55)
+  const coinPhase = coins.map((_, i) => i * 0.3)
 
   // The wooden bridge where the path meets the stream: planks on a shallow arch, with posts and rails.
   const planks: Item[] = []
@@ -733,6 +736,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
       new PlaneGeometry(6.5, 3).rotateX(-Math.PI / 2).translate(0, 0.14, 0.6),
       new PlaneGeometry(9.5, 5.2).rotateX(-Math.PI / 2).translate(0, 0.13, 2.8),
       new PlaneGeometry(4.5, 2.2).rotateX(-Math.PI / 2).translate(-2.8, 0.15, 4.6),
+      new PlaneGeometry(6.2, 2.2).rotateX(-Math.PI / 2).translate(0, fallH + 0.55, -0.7),
     ]) as BufferGeometry)
     const splashMesh = new Mesh(splash, splashMat)
     splashMesh.position.set(fallX, 0, fallZ)
@@ -757,7 +761,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     mistGeo.getAttribute('position').needsUpdate = true
   }
   setMist(0)
-  const mist = new Points(mistGeo, track(new PointsMaterial({ map: T.mist, color: P.mist, size: 7, sizeAttenuation: true, transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false })))
+  const mist = new Points(mistGeo, track(new PointsMaterial({ map: T.mist, color: P.mist, size: wideModeEarly ? 5.5 : 3, sizeAttenuation: true, transparent: true, opacity: (wideModeEarly ? 0.42 : 0.2) * (dark ? 0.35 : 1), depthWrite: false, toneMapped: false })))
   mist.frustumCulled = false
   root.add(mist)
 
@@ -813,43 +817,36 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   }
   add(scaleUV(bakeAO(new SphereGeometry(1, 22, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0.86), 4, 2), hillMat, hills)
 
-  // Snowy mountains on the skyline: ridges of faceted cones, snow above a ragged line.
+  // Snowy mountains on the skyline: a handful of big, closed, rounded peaks with a simple snow cap, set in two rows for depth.
   {
-    const mr = rng(33)
     const rock = new Color(P.mountain)
     const snow = new Color(P.snow)
     const mix = new Color()
-    const peak = (rad: number, hgt: number, x: number, z: number) => {
-      const cone = new ConeGeometry(rad, hgt, 8, 4, true).translate(0, hgt / 2, 0)
-      const p = cone.getAttribute('position')
-      // The same nudge for every vertex at one spot, so the cone's seam does not tear open.
-      const nudge = new Map<string, [number, number]>()
-      for (let i = 0; i < p.count; i++) {
-        const k = 1 - p.getY(i) / hgt
-        const key = `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`
-        if (!nudge.has(key)) nudge.set(key, [mr() - 0.5, mr() - 0.5])
-        const [a, b] = nudge.get(key) as [number, number]
-        p.setXYZ(i, p.getX(i) * (1 + a * 0.28 * k), p.getY(i) + b * hgt * 0.04 * k, p.getZ(i) * (1 + a * 0.28 * k))
-      }
-      cone.deleteAttribute('normal')
-      cone.deleteAttribute('uv')
-      return cone.translate(x, 0, z)
+    const profile = [[1, 0], [0.9, 0.18], [0.74, 0.4], [0.55, 0.6], [0.35, 0.78], [0.17, 0.92], [0.05, 0.99], [0, 1]].map(([x, y]) => new Vector2(x, y))
+    const peak = new LatheGeometry(profile, 16)
+    const pp = peak.getAttribute('position')
+    // A small, smooth radial wobble (by angle, so the seam closes).
+    for (let i = 0; i < pp.count; i++) {
+      const a = Math.atan2(pp.getZ(i), pp.getX(i))
+      const k = 1 + 0.06 * Math.sin(a * 3 + 0.7) + 0.04 * Math.sin(a * 5)
+      pp.setXYZ(i, pp.getX(i) * k, pp.getY(i), pp.getZ(i) * k)
     }
-    // Smooth-shaded: merge the cones' seams, so the faces blend instead of showing as shards.
-    const ridge = mergeVertices(mergeGeometries([peak(1, 1, 0, 0), peak(0.72, 0.68, 0.95, 0.2), peak(0.62, 0.55, -0.9, 0.1)]) as BufferGeometry)
-    ridge.computeVertexNormals()
-    paintVertices(ridge, (p, n) => {
-      const s = smooth((p.y - 0.58) / 0.1)
-      const shade = 0.86 + 0.14 * Math.max(0, n.y) + 0.05 * n.x
-      mix.copy(rock).lerp(snow, s).multiplyScalar(shade)
+    peak.computeVertexNormals()
+    paintVertices(peak, (q, n) => {
+      const edge = 0.6 + 0.025 * Math.sin(Math.atan2(q.z, q.x) * 6)
+      const sn = smooth((q.y - edge) / 0.05)
+      const shade = 0.9 + 0.1 * Math.max(0, n.y)
+      mix.copy(rock).lerp(snow, sn).multiplyScalar(shade)
       return [mix.r, mix.g, mix.b]
     })
     const ms: Item[] = []
-    for (let i = 0; i < 19; i++) {
-      const w = 13 + mr() * 9
-      ms.push({ p: [-210 + i * 24 + (mr() - 0.5) * 12, -1, -178 - mr() * 12], s: [w * 1.3, (12 + mr() * 12) * 1.25, w * 0.95], ry: mr() * 6.28 })
+    const mr = rng(33)
+    for (let i = 0; i < 12; i++) {
+      const back = i % 2
+      const w = 22 + mr() * 12
+      ms.push({ p: [-185 + i * 34 + (mr() - 0.5) * 8, -1, back ? -198 : -180], s: [w, (back ? 24 : 17) + mr() * 7, w * 0.8], ry: mr() * 6.28 })
     }
-    add(ridge, mountainMat, ms)
+    add(peak, mountainMat, ms)
   }
 
   // Puffy clouds: a handful of overlapping round puffs, merged into one shape.
@@ -863,12 +860,13 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   // The moon's place on screen; clouds keep clear of it, and of the frame's edges and the horizon.
   const MOON_R = v.wide > 0.5 ? 3.6 : 3.3
   const moonAt = (() => {
-    const spots = v.wide > 0.5 ? [[0.82, 0.74], [-0.72, 0.76], [0.2, 0.84], [-0.3, 0.8]] : [[-0.6, 0.78], [0.1, 0.84], [0.5, 0.74], [-0.2, 0.7]]
-    const hw = (MOON_R * 2.5) / (150 * v.tanH)
-    const hh = (MOON_R * 2.5) / (150 * TANV)
+    const spots = v.wide > 0.5 ? [[-0.78, 0.72], [0.55, 0.7], [0.12, 0.8], [-0.4, 0.66]] : [[-0.6, 0.78], [0.1, 0.8], [-0.2, 0.7], [0.45, 0.7]]
+    const hw = (MOON_R * 1.7) / (150 * v.tanH)
+    const hh = (MOON_R * 1.7) / (150 * TANV)
+    const keepOut: Rect = [buttonBox[0] - 0.14, buttonBox[1] - 0.14, 1, 1]
     for (const [x, y] of spots) {
       const b = around(x, y, hw, hh)
-      if (b[0] < -0.93 || b[2] > 0.93 || b[3] > 0.95 || overlaps(b, buttonBox) || (lm && overlaps(b, around((lm.box[0] + lm.box[2]) / 2, (lm.box[1] + lm.box[3]) / 2, (lm.box[2] - lm.box[0]) / 2 + 0.02, (lm.box[3] - lm.box[1]) / 2 + 0.02)))) continue
+      if (b[0] < -0.93 || b[2] > 0.93 || b[3] > 0.95 || overlaps(b, keepOut) || (lm && overlaps(b, around((lm.box[0] + lm.box[2]) / 2, (lm.box[1] + lm.box[3]) / 2, (lm.box[2] - lm.box[0]) / 2 + 0.03, (lm.box[3] - lm.box[1]) / 2 + 0.03)))) continue
       return { x, y }
     }
     return { x: spots[0][0], y: spots[0][1] }
@@ -884,7 +882,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     const box = around(nx, ny, w, h)
     if (overlaps(box, moonBox) || overlaps(box, flagBox)) return false
     if (Math.max(Math.abs(box[0]), Math.abs(box[2])) > 0.95 && Math.min(Math.abs(box[0]), Math.abs(box[2])) < 1.05) return false
-    if (box[3] > 0.88) return false
+    if (box[3] > 0.9) return false
     if (inner.some(rr => within(box, rr))) return true
     return !outer.some(rr => overlaps(box, rr))
   }
@@ -900,12 +898,13 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     const nx = -1 + cr() * 2
     const ny = HORIZON + 0.08 + cr() * 0.26
     const w = (3.3 * s) / (t * v.tanH)
-    const h = (2.2 * s) / (t * TANV)
-    if (ny - h < HORIZON + 0.02 || lm && overlaps(around(nx, ny, w, h), lm.box) || Math.hypot(nx - moonAt.x, (ny - moonAt.y) * 0.9) < 0.2 + w) continue
-    if (!cloudClear(nx, ny, w, h)) continue
+    const h = (1.65 * s) / (t * TANV)
+    const cy = ny + (0.45 * s) / (t * TANV)
+    if (cy - h < HORIZON + 0.02 || lm && overlaps(around(nx, cy, w, h), lm.box) || Math.hypot(nx - moonAt.x, (cy - moonAt.y) * 0.9) < 0.2 + w) continue
+    if (!cloudClear(nx, cy, w, h)) continue
     // Staggered, not stacked: never within 1.2 cloud widths sideways of another.
     if (placed.some(b => Math.abs(nx - (b[0] + b[2]) / 2) < 1.2 * (w + (b[2] - b[0]) / 2))) continue
-    placed.push(around(nx, ny, w, h))
+    placed.push(around(nx, cy, w, h))
     clouds.push({ p: screenAt(nx, ny, t), s: [s, s, s], color: P.cloud })
   }
   const cloudMesh = add(cloudGeo, cloudMat, clouds)
@@ -1043,7 +1042,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
       const pts: [number, number, number][] = [[-w, 0, 0], [w, 0, 0], [-w * 0.75, h * 0.55, lean * 0.4], [w * 0.75, h * 0.55, lean * 0.4], [0, h, lean]]
       const rot = pts.map(([x, y, z]) => [x * c + z * s, y, -x * s + z * c])
       const tri = [0, 1, 2, 1, 3, 2, 2, 3, 4]
-      const col = [0.5, 0.5, 0.74, 0.74, 1]
+      const col = [0.8, 0.8, 0.9, 0.9, 1]
       const pos: number[] = []
       const cs: number[] = []
       for (const i of tri) {
@@ -1060,13 +1059,18 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
       return g
     }
     const tr = rng(91)
-    const tuftGeo = mergeGeometries([0, 1, 2, 3].map(i => blade((i / 4) * 6.28 + tr() * 0.8, 0.55 + tr() * 0.5, 0.18 + tr() * 0.16, 0.085 + tr() * 0.04))) as BufferGeometry
-    for (let tries = 0; tries < 3000 && tufts.length < 650; tries++) {
+    const tuftGeo = mergeGeometries([0, 1, 2, 3].map(i => blade((i / 4) * 6.28 + tr() * 0.8, 0.5 + tr() * 0.35, 0.1 + tr() * 0.1, 0.13 + tr() * 0.04))) as BufferGeometry
+    for (let tries = 0, sites = 0; tries < 1500 && sites < 135; tries++) {
       const z = 5 - Math.pow(sr(), 1.35) * 45
       const x = (sr() - 0.5) * 2 * (11 + (5 - z) * 0.5)
       if (!free(x, z, -0.5)) continue
-      const sc = 0.6 + sr() * 0.55
-      tufts.push({ p: [x, 0, z], s: [sc, sc * (0.8 + sr() * 0.5), sc], ry: sr() * 6.28, color: P.tuft[Math.floor(sr() * P.tuft.length)] })
+      sites++
+      for (let k = 0; k < 3; k++) {
+        const tx = x + (sr() - 0.5) * 1.2
+        const tz = z + (sr() - 0.5) * 1.0
+        const sc = 0.6 + sr() * 0.5
+        tufts.push({ p: [tx, 0, tz], s: [sc, sc * (0.8 + sr() * 0.4), sc], ry: sr() * 6.28, color: P.tuft[Math.floor(sr() * P.tuft.length)] })
+      }
     }
 
     // Flowers: fewer, bigger clumps near the camera. A head is a small cup of rounded petals round a gold middle; its stem is a tall blade in the tufts' mesh.
@@ -1084,10 +1088,14 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     const stemGeo = blade(0.4, 1, 0.1, 0.05)
     const stems: Item[] = []
     const fl = rng(123)
-    for (let tries = 0, clumps = 0; tries < 200 && clumps < 22; tries++) {
-      const cz = 4 - Math.pow(fl(), 1.2) * 20
-      const cx = (fl() - 0.5) * 2 * (9 + (4 - cz) * 0.5)
-      if (!free(cx, cz, 0.4)) continue
+    const spots: [number, number][] = []
+    for (let tries = 0, clumps = 0; tries < 300 && clumps < 14; tries++) {
+      const cz = 3 - Math.pow(fl(), 1.2) * 18
+      const cx = (fl() - 0.5) * 2 * (9 + (3 - cz) * 0.5)
+      if (!free(cx, cz, 0.4) || spots.some(([sx, sz]) => Math.hypot(sx - cx, sz - cz) < 5.5)) continue
+      // Nothing on the strip along the bottom of the frame, in either pose: that is where the credit line sits.
+      if ([toScreen, toOpen].some(f => f([cx, 0, cz]).y < -0.82)) continue
+      spots.push([cx, cz])
       clumps++
       const hue = [Math.floor(fl() * P.flowers.length), Math.floor(fl() * P.flowers.length)]
       const n = 4 + Math.floor(fl() * 4)
@@ -1180,7 +1188,11 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   {
     const under = new Vector3().copy(v.origin).negate().applyAxisAngle(AX, -v.tilt).multiplyScalar(1 / SCALE)
     const wDsi = (2 * Math.min(0.97, (1.17 * 0.9) / A) * v.tanH * v.cam.length()) / SCALE
-    shadows.push({ p: [under.x + 0.5, 0.04, under.z - 0.6], s: [wDsi * 1.6, 1, wDsi * 1.1] }, { p: [under.x + 0.4, 0.045, under.z - 0.5], s: [wDsi * 1.15, 1, wDsi * 0.8] })
+    shadows.push(
+      { p: [under.x + 0.3, 0.04, under.z + wDsi * 0.4], s: [wDsi * 1.7, 1, wDsi * 1.2] },
+      { p: [under.x + 0.2, 0.045, under.z + wDsi * 0.42], s: [wDsi * 1.25, 1, wDsi * 0.9] },
+      { p: [under.x + 0.1, 0.05, under.z + wDsi * 0.44], s: [wDsi * 0.9, 1, wDsi * 0.65] },
+    )
   }
   // Soft blob shadows under the props.
   add(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadowMat, shadows).renderOrder = 1
@@ -1229,7 +1241,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
       if (c.p[0] > 80) c.p[0] -= 160
       // Shrink away while crossing the device's outline or the frame's edge, grow back once clear.
       const sp = toScreen(c.p)
-      const ok = cloudClear(sp.x, sp.y, (3.3 * (c.s as number[])[0]) / (sp.t * v.tanH), (2.2 * (c.s as number[])[0]) / (sp.t * TANV))
+      const ok = cloudClear(sp.x, sp.y + (0.45 * (c.s as number[])[0]) / (sp.t * TANV), (3.3 * (c.s as number[])[0]) / (sp.t * v.tanH), (1.65 * (c.s as number[])[0]) / (sp.t * TANV))
       grow[i] += ((ok ? 1 : 0) - grow[i]) * Math.min(1, dt * 3)
       const k = (c.s as number[])[0] * Math.max(grow[i], 0.001)
       m.compose(pos.set(c.p[0], c.p[1], c.p[2]), q, sc.set(k, k, k))
@@ -1237,7 +1249,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     }
     cloudMesh.instanceMatrix.needsUpdate = true
     coins.forEach((c, i) => {
-      c.ry = clock * 0.9 + coinPhase[i]
+      c.ry = 0.5 + 0.55 * Math.sin(clock * 1.3 + coinPhase[i])
     })
     writeItems(coinMesh, coins)
     if (ripple) ripple.offset.x = (ripple.offset.x - dt * 0.03) % 1
@@ -1246,7 +1258,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   }
   const meshes: Mesh[] = []
   root.traverse(o => ((o as Mesh).isMesh || (o as Points).isPoints) && meshes.push(o as Mesh))
-  return { root, landmark: lm ? [Math.round(lm.cx), Math.round(lm.k * 100) / 100] : null, clouds: clouds.map(c => c.p.map(n => Math.round(n))), drift: still ? null : drift, dispose: () => {
+  return { root, cloudTops: clouds.map(c => { const q = toScreen([c.p[0], c.p[1] + 1.7 * (c.s as number[])[0], c.p[2]]); return [Math.round(q.x * 100) / 100, Math.round(q.y * 100) / 100] }), landmark: lm ? [Math.round(lm.cx), Math.round(lm.k * 100) / 100] : null, clouds: clouds.map(c => c.p.map(n => Math.round(n))), drift: still ? null : drift, dispose: () => {
       // The instance buffers go with each InstancedMesh; the rest only hold tracked geometry and materials. The painted textures are cached, so they stay.
       instances.forEach(mm => mm.dispose())
       toDispose.forEach(o => o.dispose())
@@ -1261,6 +1273,7 @@ export default function Level3D({ still }: { still: boolean }) {
   // The scene fits the camera to the DSi after this renders, so the camera's real position
   // (height and distance) is read back, and the level is laid out again if it moved.
   const [camAt, setCamAt] = useState<[number, number] | null>(null)
+  const [introAt, setIntroAt] = useState<[number, number] | null>(null)
   // The canvas size in px, to the nearest 40, so the level knows where the Music button sits without rebuilding at every step.
   const pxKey = useThree(st => `${Math.max(1, Math.round(st.size.width / 40)) * 40}x${Math.max(1, Math.round(st.size.height / 40)) * 40}`)
   const px = useMemo(() => pxKey.split('x').map(Number) as [number, number], [pxKey])
@@ -1273,9 +1286,12 @@ export default function Level3D({ still }: { still: boolean }) {
     const cam = camAt ? new Vector3(0, camAt[0], camAt[1]) : dir.clone().multiplyScalar(8)
     const camWorld = cam.clone()
     const rel = cam.sub(origin)
+    const iw = introAt ? new Vector3(0, introAt[0], introAt[1]).sub(origin) : rel
     const v: View = {
       camY: rel.dot(up) / SCALE,
       camZ: rel.dot(fwd) / SCALE,
+      iCamY: iw.dot(up) / SCALE,
+      iCamZ: iw.dot(fwd) / SCALE,
       tanH: Math.tan((30 * Math.PI) / 360) * aspect,
       wide: Math.max(0, Math.min(1, (aspect - 0.9) / 0.5)),
       origin,
@@ -1286,7 +1302,7 @@ export default function Level3D({ still }: { still: boolean }) {
       h: px[1],
     }
     return { tilt, origin, v }
-  }, [aspect, camAt, px])
+  }, [aspect, camAt, introAt, px])
   // The site's theme is the `dark` class on <html>; follow it live.
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
   useEffect(() => {
@@ -1309,7 +1325,7 @@ export default function Level3D({ still }: { still: boolean }) {
     camera.layers.enable(1)
     const w = window as unknown as { __dsiLab?: Record<string, unknown> }
     const lab = (w.__dsiLab ??= {})
-    lab.levelStats = () => ({ draws: level.draws, triangles: level.triangles, clouds: level.clouds, landmark: level.landmark, perMesh: level.perMesh })
+    lab.levelStats = () => ({ draws: level.draws, triangles: level.triangles, clouds: level.clouds, landmark: level.landmark, cloudTops: level.cloudTops, perMesh: level.perMesh })
     // Lab-only debug: where the ray through a screen point (NDC) meets the level's ground, in the level's own units.
     lab.groundAt = (nx: number, ny: number) => {
       level.root.updateWorldMatrix(true, false)
@@ -1332,6 +1348,8 @@ export default function Level3D({ still }: { still: boolean }) {
     // The resting pose DsiScene fits, not the camera's position mid-way through the opening rise.
     const { y, z } = (camera.userData.rest as { y: number; z: number } | undefined) ?? camera.position
     if (!camAt || Math.abs(y - camAt[0]) > 0.05 || Math.abs(z - camAt[1]) > 0.05) setCamAt([Math.round(y * 100) / 100, Math.round(z * 100) / 100])
+    const intro = camera.userData.intro as { y: number; z: number } | undefined
+    if (intro && (!introAt || Math.abs(intro.y - introAt[0]) > 0.05 || Math.abs(intro.z - introAt[1]) > 0.05)) setIntroAt([Math.round(intro.y * 100) / 100, Math.round(intro.z * 100) / 100])
     level.drift?.(Math.min(dt, 0.1))
   })
 
