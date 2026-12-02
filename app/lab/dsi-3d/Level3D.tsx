@@ -26,6 +26,7 @@ import {
   MeshStandardMaterial,
   Plane,
   PlaneGeometry,
+  PerspectiveCamera,
   Points,
   PointsMaterial,
   Quaternion,
@@ -61,6 +62,7 @@ import { levelTextures, rng } from './levelTextures'
 
 // The angle the level was laid out for (DsiScene's INTRO_ELEVATION); it is placed for the camera's resting pose, read back from the scene.
 const CAMERA_ELEVATION = 0.7
+const INTRO_ELEV = 0.7
 // How far the camera looks down on the level itself.
 const GAZE = 0.14
 // The level's ground sits this far below the DSi's middle, and is pushed this
@@ -98,7 +100,7 @@ const NIGHT: typeof DAY = {
   hillFar: '#37677a', hillNear: '#2c6a5e', cloud: '#2d3a5a',
   flag: '#b0605c', pole: '#bcc7da', ball: '#d6b64a',
   rock: ['#6e7488', '#656b80', '#767c92', '#5f6579'],
-  bush: ['#2d7a62', '#338a6c', '#276c58'],
+  bush: ['#3d9a7e', '#46a888', '#358e74'],
   flowers: ['#aeb8d8', '#c9bb5a', '#c4709a', '#c45e56', '#8a78d6'],
   tuft: ['#43806e', '#4a8a76', '#52937e', '#3d7867'],
   mountain: '#4a5f94', snow: '#c4d2f0',
@@ -128,6 +130,7 @@ interface View {
   /** The intro's low camera, in the level's frame (the sky and the intro's collisions are placed for what it sees). */
   iCamY: number
   iCamZ: number
+  icam: Vector3
   /** The level group's world placement and the camera's resting pose, to project points the way the open view sees them. */
   origin: Vector3
   tilt: number
@@ -314,8 +317,9 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   // The flag: on a wide window it stands on the ground at the road's end; on a tall one, where
   // the DSi hides everything near the horizon, it stands on a far hill that rises into the sky above it.
   const flagDepth = v.camZ - FZ
-  const flagBase = 0.35 * (1 - v.wide) * (v.camY + flagDepth * Math.tan((1.1 * Math.PI) / 180))
-  const poleH = v.wide > 0.5 ? 14.6 : 8
+  const flagBaseFor = (f: number) => f * (1 - v.wide) * (v.camY + flagDepth * Math.tan((1.1 * Math.PI) / 180))
+  let flagBase = flagBaseFor(0.35)
+  let poleH = v.wide > 0.5 ? 14.6 : 8
   const toDispose: { dispose(): void }[] = []
   const track = <T extends { dispose(): void }>(o: T) => (toDispose.push(o), o)
   const U: LightU = {
@@ -365,12 +369,15 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
 
   // ---- Keeping props off the DSi, the Music button and the frame edges, as seen from both camera poses
   // (the intro's low one, which the layout is built for, and the open view's high one).
-  const toOpen = (p: [number, number, number]) => {
-    _w.set(p[0], p[1], p[2]).multiplyScalar(SCALE).applyAxisAngle(AX, v.tilt).add(v.origin).sub(v.cam)
-    const depth = -(_w.y * Math.sin(v.elev) + _w.z * Math.cos(v.elev))
+  const makeProj = (cam: Vector3, elev: number) => (p: [number, number, number]) => {
+    _w.set(p[0], p[1], p[2]).multiplyScalar(SCALE).applyAxisAngle(AX, v.tilt).add(v.origin).sub(cam)
+    const depth = -(_w.y * Math.sin(elev) + _w.z * Math.cos(elev))
     if (depth < 0.05) return { x: 9, y: 9, t: 1 }
-    return { x: _w.x / (depth * v.tanH), y: (_w.y * Math.cos(v.elev) - _w.z * Math.sin(v.elev)) / (depth * TANV), t: depth / SCALE }
+    return { x: _w.x / (depth * v.tanH), y: (_w.y * Math.cos(elev) - _w.z * Math.sin(elev)) / (depth * TANV), t: depth / SCALE }
   }
+  const toOpen = makeProj(v.cam, v.elev)
+  // Half way through the intro's rise: the camera between its low and high poses.
+  const toMid = makeProj(new Vector3().lerpVectors(v.icam, v.cam, 0.5), (INTRO_ELEV + v.elev) / 2)
   const lerpW = (a: number, b: number) => a + (b - a) * v.wide
   // The shut and spinning DSi in the intro, as one box (wide: a broad low box; tall: nearly the width of the screen).
   const introRect: Rect = [-lerpW(0.87, 0.6), -lerpW(0.32, 0.72), lerpW(0.87, 0.6), lerpW(0.34, 0.62)]
@@ -384,12 +391,30 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   const cut = (b: Rect) => (b[0] < -0.97 && b[2] > -0.97) || (b[0] < 0.97 && b[2] > 0.97) || (b[1] < -0.97 && b[3] > -0.97) || (b[1] < 0.97 && b[3] > 0.97)
   /** A prop of this half-width, height above and depth below its point is clear of the DSi and the button in both poses (and, if asked, whole in the frame). */
   const clearOf = (p: [number, number, number], hw: number, up: number, down: number, edges: boolean, pad = 0) => {
-    for (const [proj, rects] of [[toScreen, [introRect]], [toOpen, openRects]] as const) {
+    for (const [proj, rects] of [[toScreen, [introRect]], [toOpen, openRects], [toMid, [introRect]]] as const) {
       const b = boxFor(proj, p, hw, up, down)
       if (rects.some(rr => overlaps(b, [rr[0] - pad, rr[1] - pad, rr[2] + pad, rr[3] + pad])) || overlaps(b, buttonBox)) return false
       if (edges && cut(b)) return false
     }
     return true
+  }
+
+  // On a tall window the flag (pole and pennant) must stay whole and clear of the top bar in the intro, the mid-spin and the open pose:
+  // lower the flag's hill and shorten the pole until it does.
+  if (v.wide <= 0.5) {
+    const flagOk = (fb: number, ph: number) => {
+      for (const f of [toScreen, toMid, toOpen]) {
+        const top = f([pathX(FZ), fb + 1.4 + ph + 1.6, FZ])
+        const left = f([pathX(FZ) - 3.8, fb + 1.4 + ph, FZ])
+        if (top.y > 0.8 || overlaps([left.x, left.y - 0.1, top.x + 0.05, top.y], [buttonBox[0], buttonBox[1] - 0.06, 1, 1])) return false
+      }
+      return true
+    }
+    for (const [f, ph] of [[0.35, 8], [0.25, 6.5], [0.15, 5.5], [0.05, 5], [0, 4.5]]) {
+      flagBase = flagBaseFor(f)
+      poleH = ph
+      if (flagOk(flagBase, poleH)) break
+    }
   }
 
   // The meadow: a patched, textured grass top over a layer of soil rock, running far off.
@@ -498,9 +523,12 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   ]
   const taken: Rect[] = []
   const coins: Item[] = []
+  const pipeBoxes = [toScreen, toOpen, toMid].map(f => pipeSpots.map(([x, z, h]) => boxFor(f, [x, 0, z], 1.5, h + 0.4, 0)))
   const platform = (kind: 'crate' | 'slab' | 'bricks', cx: number, z: number, y: number) => {
     const hw = kind === 'bricks' ? 1.5 : 1.15
     if (!clearOf([cx, y, z], hw + 0.2, 1, 1.2, true)) return
+    // Never in line with a pipe: a pipe poking up behind a block reads as sitting on it.
+    if ([toScreen, toOpen, toMid].some((f, i) => pipeBoxes[i].some(b => overlaps(b, boxFor(f, [cx, y, z], hw + 0.5, 1.4, 1.5))))) return
     const c = toScreen([cx, y, z])
     const box = around(c.x, c.y, (hw + 0.5) / (c.t * v.tanH), 1.4 / (c.t * TANV))
     if (overlaps(box, endBox) || taken.some(b => overlaps(b, box))) return
@@ -511,7 +539,6 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
       if (kind === 'slab') stones.push({ p: [cx, y - 0.95, z], s: [1.9, 0.42, 1.6], ry: cx, color: P.moss })
       goldBlocks.push({ p: [cx, y, z], s: [1.25, 1.25, 1.25], ry: (cx % 1) * 0.3 })
     }
-    shadows.push({ p: [cx + 0.6, 0.035, z - 0.4], s: [2.6, 1, 2.6] })
   }
   platform('crate', pathX(-14), -14, 6.2)
   platform('bricks', pathX(-36), -36, 5.8)
@@ -527,14 +554,21 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   blocks.push({ p: [pathX(FZ), flagBase + 0.7, FZ], s: [2.4, 1.4, 2.4], color: P.brick[2] })
   blocks.push(...bricks)
 
-  // One deliberate arc of coins down the middle of the path, standing on edge and spinning slowly.
-  for (let i = 0; i < 5; i++) {
-    const t = i / 4
-    const z = -9 - t * 9
-    const cx = pathX(z)
-    const y = 1.3 + Math.sin(Math.PI * t) * 1.9
-    if (inStream(cx, z, 1) || !clearOf([cx, y, z], 0.5, 0.5, 0.5, true, 0.08)) continue
-    coins.push({ p: [cx, y, z], s: [1, 1, 1], ry: 0.5 })
+  // One deliberate arc of coins down the middle of the path, standing on edge and spinning slowly. A coin is kept only if
+  // it is clear of the DSi and the edges, and does not touch another coin on screen from any of the three poses.
+  {
+    const coinBoxes: Rect[][] = [[], [], []]
+    for (let i = 0; i < 14 && coins.length < 6; i++) {
+      const t = i / 13
+      const z = -9 - t * 17
+      const cx = pathX(z)
+      const y = 1.3 + Math.sin(Math.PI * t) * 1.9
+      if (inStream(cx, z, 1) || !clearOf([cx, y, z], 0.5, 0.5, 0.5, true, 0.08)) continue
+      const boxes = [toScreen, toOpen, toMid].map(f => boxFor(f, [cx, y, z], 0.75, 0.75, 0.75))
+      if (boxes.some((b, k) => coinBoxes[k].some(o => overlaps(b, o)))) continue
+      boxes.forEach((b, k) => coinBoxes[k].push(b))
+      coins.push({ p: [cx, y, z], s: [1, 1, 1], ry: 0.5 })
+    }
   }
   const coinGeo = track(new CylinderGeometry(0.42, 0.42, 0.1, 22).rotateX(Math.PI / 2))
   const coinMesh = add(coinGeo, coinMat, coins)
@@ -673,8 +707,19 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   }
 
   // Where things may grow: off the path, the stream, the pipes and the fence.
+  // The ground just under the DSi, in each pose, is kept bare so its shadow shows there.
+  const shadowZones = (() => {
+    const introB = lerpW(-0.15, -0.36)
+    const hw = Math.min(0.92, halfX * 0.9)
+    return [0, 0.25, 0.5, 0.75, 1].map(t => {
+      const f = makeProj(new Vector3().lerpVectors(v.icam, v.cam, t), INTRO_ELEV + (v.elev - INTRO_ELEV) * t)
+      const yb = introB * (1 - t) + -halfY * t
+      return [f, [-hw, yb - 0.32, hw, yb + 0.03] as Rect] as const
+    })
+  })()
+  const inShadowZone = (x: number, z: number) => shadowZones.some(([f, rect]) => { const q = f([x, 0, z]); return q.x > rect[0] && q.x < rect[2] && q.y > rect[1] && q.y < rect[3] })
   const free = (x: number, z: number, pad = 0) =>
-    Math.abs(x - pathX(z)) > 3.1 + pad && !inStream(x, z, 0.9 + pad) && !pipeSpots.some(([px, pz]) => Math.hypot(px - x, pz - z) < 1.9 + pad)
+    !inShadowZone(x, z) && Math.abs(x - pathX(z)) > 3.1 + pad && !inStream(x, z, 0.9 + pad) && !pipeSpots.some(([px, pz]) => Math.hypot(px - x, pz - z) < 1.9 + pad)
   const sr = rng(77)
 
   // The waterfall: rounded boulders piled either side of a curved sheet of water with a soft edge, a splash pool with foam, mist.
@@ -1058,18 +1103,25 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
       for (let i = 0; i < n.count; i++) n.setXYZ(i, n.getX(i) * 0.35, 0.94, n.getZ(i) * 0.35)
       return g
     }
-    const tr = rng(91)
-    const tuftGeo = mergeGeometries([0, 1, 2, 3].map(i => blade((i / 4) * 6.28 + tr() * 0.8, 0.5 + tr() * 0.35, 0.1 + tr() * 0.1, 0.13 + tr() * 0.04))) as BufferGeometry
-    for (let tries = 0, sites = 0; tries < 1500 && sites < 135; tries++) {
+    // A clump is five fat, rounded leaves leaning out from the middle, darker at the foot: toy-like, not spiky.
+    const leaves: BufferGeometry[] = []
+    for (let i = 0; i < 5; i++) {
+      const g = new SphereGeometry(1, 6, 4).scale(0.2, 0.52, 0.15).translate(0, 0.4, 0).rotateZ(-0.32).translate(0.13, 0, 0).rotateY((i / 5) * Math.PI * 2 + i * 0.4)
+      paintVertices(g, q => {
+        const v2 = 0.78 + 0.22 * smooth(q.y / 0.9)
+        return [v2, v2, v2]
+      })
+      leaves.push(g)
+    }
+    const tuftGeo = mergeGeometries(leaves) as BufferGeometry
+    for (let tries = 0, sites = 0; tries < 1500 && sites < 70; tries++) {
       const z = 5 - Math.pow(sr(), 1.35) * 45
       const x = (sr() - 0.5) * 2 * (11 + (5 - z) * 0.5)
       if (!free(x, z, -0.5)) continue
       sites++
-      for (let k = 0; k < 3; k++) {
-        const tx = x + (sr() - 0.5) * 1.2
-        const tz = z + (sr() - 0.5) * 1.0
-        const sc = 0.6 + sr() * 0.5
-        tufts.push({ p: [tx, 0, tz], s: [sc, sc * (0.8 + sr() * 0.4), sc], ry: sr() * 6.28, color: P.tuft[Math.floor(sr() * P.tuft.length)] })
+      for (let k = 0; k < 2; k++) {
+        const sc = 1 + sr() * 0.6
+        tufts.push({ p: [x + (sr() - 0.5) * 1.3, 0, z + (sr() - 0.5) * 1.1], s: [sc, sc * (0.8 + sr() * 0.3), sc], ry: sr() * 6.28, color: P.tuft[Math.floor(sr() * P.tuft.length)] })
       }
     }
 
@@ -1184,15 +1236,49 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i))
     add(g, woodMat, posts)
   }
-  // The DSi's own soft shadow on the ground beneath it (the level is on its own layer, so the scene's contact shadow no longer reaches it).
-  {
-    const under = new Vector3().copy(v.origin).negate().applyAxisAngle(AX, -v.tilt).multiplyScalar(1 / SCALE)
-    const wDsi = (2 * Math.min(0.97, (1.17 * 0.9) / A) * v.tanH * v.cam.length()) / SCALE
-    shadows.push(
-      { p: [under.x + 0.3, 0.04, under.z + wDsi * 0.4], s: [wDsi * 1.7, 1, wDsi * 1.2] },
-      { p: [under.x + 0.2, 0.045, under.z + wDsi * 0.42], s: [wDsi * 1.25, 1, wDsi * 0.9] },
-      { p: [under.x + 0.1, 0.05, under.z + wDsi * 0.44], s: [wDsi * 0.9, 1, wDsi * 0.65] },
-    )
+  // The DSi's own soft shadow. The ground straight below a hovering DSi is off the bottom of the frame, so the shadow is not
+  // placed there: each frame it is set on the ground just below the device as it appears on screen (the device's lower edge
+  // moves as the camera rises), a dark, soft oval about as wide as the device.
+  const dsiShadowMat = track(new MeshBasicMaterial({ map: T.dsiShadow, transparent: true, opacity: dark ? 0.68 : 0.9, depthWrite: false, toneMapped: false, color: dark ? '#050c1a' : '#030806', polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }))
+  dsiShadowMat.forceSinglePass = true
+  const dsiShadow = new Mesh(track(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), dsiShadowMat)
+  dsiShadow.frustumCulled = false
+  dsiShadow.renderOrder = 2
+  dsiShadow.visible = false
+  root.add(dsiShadow)
+  const sRay = new Raycaster()
+  const sInv = new Matrix4()
+  const sNdc = new Vector2()
+  const sFwd = new Vector3()
+  const sPlane = new Plane(new Vector3(0, 1, 0), 0)
+  const sA = new Vector3()
+  const sB = new Vector3()
+  const sC = new Vector3()
+  const hitGround = (cam: PerspectiveCamera, nx: number, ny: number, out: Vector3) => {
+    sRay.setFromCamera(sNdc.set(nx, ny), cam)
+    sRay.ray.applyMatrix4(sInv)
+    return sRay.ray.intersectPlane(sPlane, out)
+  }
+  const placeDsiShadow = (cam: PerspectiveCamera) => {
+    root.updateWorldMatrix(true, false)
+    cam.updateMatrixWorld()
+    sInv.copy(root.matrixWorld).invert()
+    cam.getWorldDirection(sFwd)
+    const e = Math.asin(Math.max(-1, Math.min(1, -sFwd.y)))
+    const t = smooth((e - INTRO_ELEV) / (v.elev - INTRO_ELEV))
+    const yb = lerpW(-0.15, -0.36) * (1 - t) + -halfY * t
+    // Open, the device fills the frame, so the oval is set higher and wider: it shows round the device's lower sides.
+    const tall = v.wide < 0.5
+    const yc = yb - 0.03 + (tall ? 0.06 : 0.4) * t
+    const hh = tall ? 0.09 + 0.07 * t : 0.15 + 0.38 * t
+    const hw = Math.min(0.99, halfX * (1.1 + 0.4 * t))
+    if (!hitGround(cam, 0, yc + hh, sA) || !hitGround(cam, 0, yc - hh, sB) || !hitGround(cam, hw, yc, sC)) {
+      dsiShadow.visible = false
+      return
+    }
+    dsiShadow.visible = true
+    dsiShadow.position.set(0, 0.07, (sA.z + sB.z) / 2)
+    dsiShadow.scale.set(Math.abs(sC.x) * 2.2, 1, Math.abs(sA.z - sB.z) * (tall ? 1.2 : 1.7))
   }
   // Soft blob shadows under the props.
   add(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadowMat, shadows).renderOrder = 1
@@ -1258,12 +1344,14 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   }
   const meshes: Mesh[] = []
   root.traverse(o => ((o as Mesh).isMesh || (o as Points).isPoints) && meshes.push(o as Mesh))
-  return { root, cloudTops: clouds.map(c => { const q = toScreen([c.p[0], c.p[1] + 1.7 * (c.s as number[])[0], c.p[2]]); return [Math.round(q.x * 100) / 100, Math.round(q.y * 100) / 100] }), landmark: lm ? [Math.round(lm.cx), Math.round(lm.k * 100) / 100] : null, clouds: clouds.map(c => c.p.map(n => Math.round(n))), drift: still ? null : drift, dispose: () => {
+  return { root, placeDsiShadow, dsiShadowState: () => ({ visible: dsiShadow.visible, pos: dsiShadow.position.toArray(), scale: dsiShadow.scale.toArray(), parentVisible: dsiShadow.parent === root }),  cloudTops: clouds.map(c => { const q = toScreen([c.p[0], c.p[1] + 1.7 * (c.s as number[])[0], c.p[2]]); return [Math.round(q.x * 100) / 100, Math.round(q.y * 100) / 100] }), landmark: lm ? [Math.round(lm.cx), Math.round(lm.k * 100) / 100] : null, clouds: clouds.map(c => c.p.map(n => Math.round(n))), drift: still ? null : drift, dispose: () => {
       // The instance buffers go with each InstancedMesh; the rest only hold tracked geometry and materials. The painted textures are cached, so they stay.
       instances.forEach(mm => mm.dispose())
       toDispose.forEach(o => o.dispose())
     }, triangles: meshes.reduce((t, mesh) => t + ((mesh.geometry.index?.count ?? mesh.geometry.getAttribute('position').count) / 3) * ((mesh as InstancedMesh).count ?? 1), 0), draws: meshes.length, perMesh: meshes.map(mesh => Math.round(((mesh.geometry.index?.count ?? mesh.geometry.getAttribute('position').count) / 3) * ((mesh as InstancedMesh).count ?? 1))) }
 }
+
+type Level = ReturnType<typeof build>
 
 /** The 3D level behind the DSi. `still` freezes its drift (reduced motion). */
 export default function Level3D({ still }: { still: boolean }) {
@@ -1293,6 +1381,7 @@ export default function Level3D({ still }: { still: boolean }) {
       camZ: rel.dot(fwd) / SCALE,
       iCamY: iw.dot(up) / SCALE,
       iCamZ: iw.dot(fwd) / SCALE,
+      icam: introAt ? new Vector3(0, introAt[0], introAt[1]) : camWorld.clone(),
       tanH: Math.tan((30 * Math.PI) / 360) * aspect,
       wide: Math.max(0, Math.min(1, (aspect - 0.9) / 0.5)),
       origin,
@@ -1315,7 +1404,23 @@ export default function Level3D({ still }: { still: boolean }) {
     return () => mo.disconnect()
   }, [])
   // Nothing is built until the camera's poses are known (the first frame), so the page does not pay for a throw-away first build.
-  const level = useMemo(() => (camAt ? build(still, view.v, dark, view.tilt) : null), [still, view, dark, camAt])
+  // Each look (day, night) is built once per layout and kept, so switching theme only swaps which one is shown; the other
+  // one is built a moment after the first, while nothing is happening.
+  const store = useMemo(() => (camAt ? { day: null as Level | null, night: null as Level | null, still, v: view.v, tilt: view.tilt } : null), [still, view, camAt])
+  const level = useMemo(() => {
+    if (!store) return null
+    const k = dark ? 'night' : 'day'
+    return (store[k] ??= build(store.still, store.v, dark, store.tilt))
+  }, [store, dark])
+  useEffect(() => {
+    if (!store) return
+    const other = dark ? 'day' : 'night'
+    if (store[other]) return
+    const id = window.setTimeout(() => {
+      store[other] ??= build(store.still, store.v, !dark, store.tilt)
+    }, 1500)
+    return () => window.clearTimeout(id)
+  }, [store, dark])
   // The sky is the scene's background; the fog fades the far ground into it.
   useEffect(() => {
     const sky = skyTexture(dark)
@@ -1335,7 +1440,7 @@ export default function Level3D({ still }: { still: boolean }) {
     if (!level) return
     const w = window as unknown as { __dsiLab?: Record<string, unknown> }
     const lab = (w.__dsiLab ??= {})
-    lab.levelStats = () => ({ draws: level.draws, triangles: level.triangles, clouds: level.clouds, landmark: level.landmark, cloudTops: level.cloudTops, perMesh: level.perMesh })
+    lab.levelStats = () => ({ looks: [!!store?.day, !!store?.night], draws: level.draws, triangles: level.triangles, clouds: level.clouds, landmark: level.landmark, shadow: level.dsiShadowState(), cloudTops: level.cloudTops, perMesh: level.perMesh })
     // Lab-only debug: where the ray through a screen point (NDC) meets the level's ground, in the level's own units.
     lab.groundAt = (nx: number, ny: number) => {
       level.root.updateWorldMatrix(true, false)
@@ -1346,8 +1451,14 @@ export default function Level3D({ still }: { still: boolean }) {
       const hit = rc.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), 0), new Vector3())
       return hit ? [hit.x, hit.z].map(n => Math.round(n * 10) / 10) : null
     }
-  }, [camera, level])
-  useEffect(() => () => level?.dispose(), [level])
+  }, [camera, level, store])
+  useEffect(
+    () => () => {
+      store?.day?.dispose()
+      store?.night?.dispose()
+    },
+    [store],
+  )
 
   useFrame((_, dt) => {
     // The resting pose DsiScene fits, not the camera's position mid-way through the opening rise.
@@ -1357,14 +1468,18 @@ export default function Level3D({ still }: { still: boolean }) {
     if (!camAt || Math.abs(y - camAt[0]) > 0.05 || Math.abs(z - camAt[1]) > 0.05) setCamAt([Math.round(y * 100) / 100, Math.round(z * 100) / 100])
     const intro = camera.userData.intro as { y: number; z: number } | undefined
     if (intro && (!introAt || Math.abs(intro.y - introAt[0]) > 0.05 || Math.abs(intro.z - introAt[1]) > 0.05)) setIntroAt([Math.round(intro.y * 100) / 100, Math.round(intro.z * 100) / 100])
-    level?.drift?.(Math.min(dt, 0.1))
+    level?.placeDsiShadow(camera as PerspectiveCamera)
+    // Both looks keep moving, so a switch shows the clouds and coins where they are.
+    store?.day?.drift?.(Math.min(dt, 0.1))
+    store?.night?.drift?.(Math.min(dt, 0.1))
   })
 
   return (
     <group position={view.origin} rotation={[view.tilt, 0, 0]} scale={SCALE}>
       {level && <primitive object={level.root} />}
-      {/* A cool light from behind keeps the black DSi's edges against the night. */}
-      {dark && <directionalLight position={[0, 4, -8]} intensity={1.6} color="#7aa4ee" />}
+      {/* Cool lights from behind and the left keep the black DSi's edges against the night. They are always there (dark in the day): a change in the number of lights makes three.js recompile every lit material, which would stall the switch. */}
+      <directionalLight position={[0, 4, -8]} intensity={dark ? 3.2 : 0} color="#8fb4f4" />
+      <directionalLight position={[-7, 2, -2]} intensity={dark ? 1.4 : 0} color="#7aa4ee" />
     </group>
   )
 }

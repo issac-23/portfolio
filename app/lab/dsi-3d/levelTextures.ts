@@ -617,6 +617,19 @@ function soft(rgb: string, inner: number, size = 128) {
   return tex(c, true, false)
 }
 
+/** The DSi's shadow: a firm core that fades out over its last third, so it reads at a glance. */
+function shadowPlateau() {
+  const size = 128
+  const { c, x } = makeCanvas(size)
+  const g = x.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
+  g.addColorStop(0, 'rgba(255,255,255,1)')
+  g.addColorStop(0.55, 'rgba(255,255,255,0.92)')
+  g.addColorStop(1, 'rgba(255,255,255,0)')
+  x.fillStyle = g
+  x.fillRect(0, 0, size, size)
+  return tex(c, true, false)
+}
+
 export interface LevelTextures {
   grass: Maps
   brick: Maps
@@ -631,6 +644,7 @@ export interface LevelTextures {
   fall: CanvasTexture
   mist: CanvasTexture
   blob: CanvasTexture
+  dsiShadow: CanvasTexture
 }
 
 let cached: LevelTextures | null = null
@@ -656,7 +670,8 @@ export function levelTextures(): LevelTextures {
     hill: hillSkin(),
     fall: fall(),
     mist: soft('255,255,255', 0.55),
-    blob: soft('0,0,0', 0.8),
+    blob: soft('255,255,255', 0.8),
+    dsiShadow: shadowPlateau(),
   }
   return cached
 }
