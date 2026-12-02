@@ -17,6 +17,7 @@ import {
   IcosahedronGeometry,
   InstancedMesh,
   LatheGeometry,
+  LinearMipmapNearestFilter,
   Material,
   Matrix3,
   Matrix4,
@@ -241,6 +242,49 @@ interface LightU {
   uSunDir: { value: Vector3 }
   uToLevel: { value: Matrix3 }
 }
+/** Software GL (SwiftShader, llvmpipe, a blocklisted GPU) shades every pixel on the CPU: the level is drawn lighter there (see `lite`). */
+export function softwareGL(c: WebGLRenderingContext | WebGL2RenderingContext) {
+  const ext = c.getExtension('WEBGL_debug_renderer_info')
+  return /swiftshader|basic render|llvmpipe|softpipe|software/i.test(String(c.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : c.RENDERER)))
+}
+/** Software GL only (`lite`): matte things drawn unlit, shaded by the same sky, sun and rim terms, instead of a physically based pass over five lights. */
+function matteShader(m: MeshBasicMaterial, u: LightU) {
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, u)
+    // The basic vertex shader only works out normals for env maps, so do it here (instancing included).
+    sh.vertexShader = sh.vertexShader
+      .replace('void main() {', 'varying vec3 vNv;\nvoid main() {')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vec3 objN = normal;
+        #ifdef USE_INSTANCING
+          mat3 im = mat3(instanceMatrix);
+          objN = im * (objN / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2])));
+        #endif
+        vNv = normalMatrix * objN;`,
+      )
+    sh.fragmentShader = sh.fragmentShader
+      .replace('void main() {', 'uniform vec3 uSky;\nuniform vec3 uGround;\nuniform vec3 uSun;\nuniform vec3 uRim;\nuniform vec3 uSunDir;\nuniform mat3 uToLevel;\nvarying vec3 vNv;\nvoid main() {')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        {
+          vec3 nv = normalize(vNv);
+          vec3 wn = normalize(uToLevel * (vec4(nv, 0.0) * viewMatrix).xyz);
+          float up = wn.y * 0.5 + 0.5;
+          vec3 add = mix(uGround, uSky, up);
+          float nl = dot(wn, uSunDir);
+          add += uSun * (0.1 + 0.42 * smoothstep(-0.05, 0.2, nl) + 0.48 * smoothstep(0.38, 0.62, nl));
+          add += uRim * pow(1.0 - clamp(nv.z, 0.0, 1.0), 3.0) * (0.3 + 0.7 * up);
+          diffuseColor.rgb *= add;
+        }`,
+      )
+  }
+  m.customProgramCacheKey = () => 'level-matte'
+  return m
+}
+
 function litShader<M extends MeshStandardMaterial>(m: M, u: LightU, ibl = false) {
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u)
@@ -266,7 +310,7 @@ function litShader<M extends MeshStandardMaterial>(m: M, u: LightU, ibl = false)
   return m
 }
 
-function build(still: boolean, v: View, dark: boolean, tilt: number) {
+function build(still: boolean, v: View, dark: boolean, tilt: number, lite = false) {
   const P = dark ? NIGHT : DAY
   const T = levelTextures()
   const root = new Group()
@@ -330,7 +374,13 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     uSunDir: { value: new Vector3(...P.sunDir).normalize() },
     uToLevel: { value: new Matrix3().setFromMatrix4(new Matrix4().makeRotationX(-tilt)) },
   }
-  const std = (o: ConstructorParameters<typeof MeshStandardMaterial>[0], ibl = false) => litShader(track(new MeshStandardMaterial({ toneMapped: false, envMapIntensity: 0.12, ...o })), U, ibl)
+  const std = (o: ConstructorParameters<typeof MeshStandardMaterial>[0], ibl = false): Material => {
+    if (!lite) return litShader(track(new MeshStandardMaterial({ toneMapped: false, envMapIntensity: 0.12, ...o })), U, ibl)
+    // 8x anisotropic trilinear taps are the costliest part of a textured pixel on a CPU rasterizer.
+    // shortcut: this changes the shared cached maps, fine while a page has one renderer (so one software answer); clone them if that changes.
+    if (o?.map) (o.map.anisotropy = 1), (o.map.minFilter = LinearMipmapNearestFilter)
+    return matteShader(track(new MeshBasicMaterial({ toneMapped: false, map: o?.map, color: o?.color, vertexColors: o?.vertexColors, side: o?.side })), U)
+  }
   // Materials, each with the maps painted for it.
   const grassMat = std({ vertexColors: true, map: T.grass.map, roughness: 0.95 })
   const hillMat = std({ vertexColors: true, map: T.hill.map, roughness: 0.95 })
@@ -341,7 +391,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   const woodMat = std({ map: T.wood.map, color: P.wood, roughness: 0.8 })
   const goldMat = std({ map: T.gold.map, normalMap: T.gold.normalMap, normalScale: new Vector2(1.2, 1.2), metalness: 0.7, roughness: 0.3, envMapIntensity: 1.1, emissive: new Color('#f6c030'), emissiveIntensity: P.coinGlow * 0.15 }, true)
   const coinMat = std({ map: T.coin, metalness: 0.8, roughness: 0.3, envMapIntensity: 2.4, emissive: new Color('#f6c030'), emissiveIntensity: 0.14 + P.coinGlow * 0.35 }, true)
-  const pipeMat = litShader(track(new MeshPhysicalMaterial({ toneMapped: false, vertexColors: true, roughness: 0.34, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 0.85 })), U, true)
+  const pipeMat = lite ? std({ vertexColors: true }) : litShader(track(new MeshPhysicalMaterial({ toneMapped: false, vertexColors: true, roughness: 0.34, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 0.85 })), U, true)
     const castleMat = std({ map: T.stone.map, normalMap: T.stone.normalMap, normalScale: new Vector2(0.6, 0.6), vertexColors: true, roughness: 0.85 })
   const mountainMat = std({ vertexColors: true, roughness: 0.95, envMapIntensity: 0.05 })
   const flagMat = std({ vertexColors: true, side: DoubleSide, roughness: 0.45, metalness: 0.25, envMapIntensity: 0.5 }, true)
@@ -808,7 +858,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   setMist(0)
   const mist = new Points(mistGeo, track(new PointsMaterial({ map: T.mist, color: P.mist, size: wideModeEarly ? 5.5 : 3, sizeAttenuation: true, transparent: true, opacity: (wideModeEarly ? 0.42 : 0.2) * (dark ? 0.35 : 1), depthWrite: false, toneMapped: false })))
   mist.frustumCulled = false
-  root.add(mist)
+  if (!lite) root.add(mist)
 
   // The landmark at the path's far end: a hillside fort (one squat tower, a gatehouse, a stepped wall), a stone arch bridge
   // and a windmill. It is placed to the left of the path's end, away from the flag, and only if it fits whole in the frame
@@ -1162,9 +1212,12 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
         tufts.push({ p: [x, 0, z], s: [sc, sc * 0.7, sc], ry: fl() * 6.28, color: P.tuft[1] })
       }
     }
-    add(tuftGeo, bladeMat, tufts)
-    add(stemGeo, bladeMat, stems)
-    add(flowerGeo, foliageMat, flowers)
+    // Still placed when lite, so the shared random sequence (and so every later prop) is the same; just not drawn.
+    if (!lite) {
+      add(tuftGeo, bladeMat, tufts)
+      add(stemGeo, bladeMat, stems)
+      add(flowerGeo, foliageMat, flowers)
+    }
   }
 
   // Bushes: three round lumps merged, in the textured grass material, here and there along the path and out in the meadow.
@@ -1354,7 +1407,8 @@ type Level = ReturnType<typeof build>
 
 /** The 3D level behind the DSi. `still` freezes its drift (reduced motion). */
 export default function Level3D({ still, night: dark, prebuild }: { still: boolean; night: boolean; prebuild: boolean }) {
-  const { scene, camera } = useThree()
+  const { scene, camera, gl } = useThree()
+  const software = useMemo(() => softwareGL(gl.getContext()), [gl])
   // Rounded, so dragging a window edge does not rebuild the level at every step.
   const aspect = useThree(st => Math.round((st.size.width / Math.max(1, st.size.height)) * 20) / 20)
   // The scene fits the camera to the DSi after this renders, so the camera's real position
@@ -1395,18 +1449,18 @@ export default function Level3D({ still, night: dark, prebuild }: { still: boole
   // Nothing is built until the camera's poses are known (the first frame), so the page does not pay for a throw-away first build.
   // Each look (day, night) is built once per layout and kept, so switching theme only swaps which one is shown; the other
   // one is built a moment after the first, while nothing is happening.
-  const store = useMemo(() => (camAt ? { day: null as Level | null, night: null as Level | null, still, v: view.v, tilt: view.tilt } : null), [still, view, camAt])
+  const store = useMemo(() => (camAt ? { day: null as Level | null, night: null as Level | null, still, v: view.v, tilt: view.tilt, lite: software } : null), [still, view, camAt, software])
   const level = useMemo(() => {
     if (!store) return null
     const k = dark ? 'night' : 'day'
-    return (store[k] ??= build(store.still, store.v, dark, store.tilt))
+    return (store[k] ??= build(store.still, store.v, dark, store.tilt, store.lite))
   }, [store, dark])
   useEffect(() => {
     if (!store || !prebuild) return
     const other = dark ? 'day' : 'night'
     if (store[other]) return
     const id = window.setTimeout(() => {
-      store[other] ??= build(store.still, store.v, !dark, store.tilt)
+      store[other] ??= build(store.still, store.v, !dark, store.tilt, store.lite)
     }, 1500)
     return () => window.clearTimeout(id)
   }, [store, dark, prebuild])
@@ -1429,7 +1483,7 @@ export default function Level3D({ still, night: dark, prebuild }: { still: boole
     if (!level) return
     const w = window as unknown as { __dsiLab?: Record<string, unknown> }
     const lab = (w.__dsiLab ??= {})
-    lab.levelStats = () => ({ look: dark ? 'night' : 'day', looks: [!!store?.day, !!store?.night], draws: level.draws, triangles: level.triangles, clouds: level.clouds, landmark: level.landmark, shadow: level.dsiShadowState(), cloudTops: level.cloudTops, perMesh: level.perMesh })
+    lab.levelStats = () => ({ software, look: dark ? 'night' : 'day', looks: [!!store?.day, !!store?.night], draws: level.draws, triangles: level.triangles, clouds: level.clouds, landmark: level.landmark, shadow: level.dsiShadowState(), cloudTops: level.cloudTops, perMesh: level.perMesh })
     // Lab-only debug: where the ray through a screen point (NDC) meets the level's ground, in the level's own units.
     lab.groundAt = (nx: number, ny: number) => {
       level.root.updateWorldMatrix(true, false)
@@ -1440,7 +1494,7 @@ export default function Level3D({ still, night: dark, prebuild }: { still: boole
       const hit = rc.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), 0), new Vector3())
       return hit ? [hit.x, hit.z].map(n => Math.round(n * 10) / 10) : null
     }
-  }, [camera, level, store, dark])
+  }, [camera, level, store, dark, software])
   useEffect(
     () => () => {
       store?.day?.dispose()

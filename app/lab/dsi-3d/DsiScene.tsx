@@ -34,7 +34,7 @@ import DsiMenu from '@/components/dsi/DsiMenu'
 import type { DeviceProps } from '@/components/dsi/Device'
 import { INITIAL } from '@/components/dsi/console'
 import { getMotion } from '@/components/dsi/prefs'
-import Level3D from './Level3D'
+import Level3D, { softwareGL } from './Level3D'
 import { CASES, type CaseKey } from './caseColors'
 
 // The opening: the closed DSi starts with its back to the viewer, rests there a
@@ -805,6 +805,7 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
     hooks().caseColor = () => (caseUniforms.uUse.value ? caseUniforms.uCase.value.getHexString() : 'model')
   }, [caseKey])
   const drag = useRef<Drag>({ active: false, id: -1, x: 0, y: 0, yaw: 0, pitch: 0 })
+  const [software, setSoftware] = useState(false)
   const origin = useRef({ x: 0, y: 0 })
   const still = useMemo(() => wantsStill(), [])
   // Lab-only debug: ?freeze=<ms> pins the opening animation at that moment.
@@ -854,7 +855,9 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
     >
       <Canvas
         frameloop={fps ? 'demand' : 'always'}
-        dpr={[1, 2]}
+        // Software GL fills every pixel on the CPU, so there it draws fewer of them (a little softer; about a fifth off each frame headless).
+        dpr={software ? 0.75 : [1, 2]}
+        onCreated={({ gl }) => setSoftware(softwareGL(gl.getContext()))}
         camera={{ position: [0, 2.6, 6.2], fov: 30 }}
         gl={{ alpha: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.05, outputColorSpace: SRGBColorSpace }}
       >
