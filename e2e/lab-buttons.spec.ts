@@ -136,6 +136,40 @@ test('no two button targets overlap, and none swallows the X or Y button', async
   const gaps = await page.evaluate(() => (window as unknown as { __dsiLab: Lab }).__dsiLab.hitGaps!())
   expect(gaps.length).toBeGreaterThan(0)
   for (const g of gaps) expect(g.gap, g.a + ' / ' + g.b).toBeGreaterThan(0)
+
+  // The day/night and Music buttons share the top-right corner: they must not overlap each other, or any model button.
+  const theme = await page.getByTestId('theme-toggle').boundingBox()
+  const music = await page.getByRole('button', { name: /^(Mute|Unmute) music$/ }).boundingBox()
+  expect(theme).not.toBeNull()
+  expect(music).not.toBeNull()
+  expect(theme!.x + theme!.width, 'day/night button ends before the music button').toBeLessThanOrEqual(music!.x)
+  expect(Math.abs(theme!.height - music!.height), 'same height').toBeLessThan(1)
+  for (const kind of ['a', 'b', 'dpad'] as const) {
+    const at = await page.evaluate(k => (window as unknown as { __dsiLab: Lab }).__dsiLab.buttonPoint!(k), kind)
+    expect(at).not.toBeNull()
+    for (const box of [theme!, music!]) {
+      const inside = at!.x >= box.x && at!.x <= box.x + box.width && at!.y >= box.y && at!.y <= box.y + box.height
+      expect(inside, `${kind} button sits under a top-right button`).toBe(false)
+    }
+  }
+})
+
+test('the day/night button flips the site theme, its own label, and works from the keyboard', async ({ page }) => {
+  await openLab(page)
+  const html = page.locator('html')
+  const toggle = page.getByTestId('theme-toggle')
+  const dark0 = await html.evaluate(el => el.classList.contains('dark'))
+  // The label names what a press switches to.
+  await expect(toggle).toHaveText(dark0 ? 'Day' : 'Night')
+  await expect(toggle).toHaveAttribute('aria-label', dark0 ? 'Switch to day' : 'Switch to night')
+  await toggle.click()
+  await expect.poll(() => html.evaluate(el => el.classList.contains('dark'))).toBe(!dark0)
+  await expect(toggle).toHaveText(dark0 ? 'Night' : 'Day')
+  // And back, by keyboard.
+  await toggle.focus()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => html.evaluate(el => el.classList.contains('dark'))).toBe(dark0)
+  await expect(toggle).toHaveText(dark0 ? 'Day' : 'Night')
 })
 
 test('after the lab remounts (client navigation away and back), every target still sits on its button', async ({ page }) => {

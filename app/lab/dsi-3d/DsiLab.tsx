@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createChiptune, type Chiptune } from '@/components/dsi/lab/chiptune'
 import { createSfx, type Cue } from '@/components/dsi/lab/sfx'
+import { setTheme } from '@/components/dsi/prefs'
 import PowerHint from './PowerHint'
 
 // three, the model and the whole DSi UI load only in the browser, and only on this route.
@@ -47,6 +48,16 @@ const readMuted = () => {
 export default function DsiLab() {
   const [lit, setLit] = useState(false)
   const [muted, setMuted] = useState(false)
+  // Whether the site is in its night theme: the `dark` class on <html>, which the site's own theme helper flips and Level3D follows.
+  const [night, setNight] = useState(false)
+  useEffect(() => {
+    const el = document.documentElement
+    const read = () => setNight(el.classList.contains('dark'))
+    read()
+    const mo = new MutationObserver(read)
+    mo.observe(el, { attributes: true, attributeFilter: ['class'] })
+    return () => mo.disconnect()
+  }, [])
   // The "Press POWER" pointer is for a visitor who has not turned the console on
   // yet: it waits for the lid to be up, and once they have, it stays gone for
   // the rest of the visit, however often they switch off and on.
@@ -253,15 +264,26 @@ export default function DsiLab() {
             </p>
           )}
 
-          <button
-            type="button"
-            onClick={toggleMute}
-            aria-pressed={muted}
-            aria-label={muted ? 'Unmute music' : 'Mute music'}
-            className="absolute right-3 top-3 z-50 rounded-full bg-[#0e4155]/85 px-3 py-1.5 text-xs text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0e4155]"
-          >
-            {muted ? 'Music off' : 'Music on'}
-          </button>
+          <div className="absolute right-3 top-3 z-50 flex gap-2">
+            <button
+              type="button"
+              onClick={() => setTheme(night ? 'light' : 'dark')}
+              aria-label={night ? 'Switch to day' : 'Switch to night'}
+              data-testid="theme-toggle"
+              className="rounded-full bg-[#0e4155]/85 px-3 py-1.5 text-xs text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0e4155]"
+            >
+              {night ? 'Day' : 'Night'}
+            </button>
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-pressed={muted}
+              aria-label={muted ? 'Unmute music' : 'Mute music'}
+              className="rounded-full bg-[#0e4155]/85 px-3 py-1.5 text-xs text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0e4155]"
+            >
+              {muted ? 'Music off' : 'Music on'}
+            </button>
+          </div>
         </>
       )}
 
