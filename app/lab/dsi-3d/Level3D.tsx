@@ -35,7 +35,7 @@ import {
   Vector2,
   Vector3,
 } from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { levelTextures, rng } from './levelTextures'
 
 /**
@@ -75,18 +75,18 @@ const STREAM_Z = -7
 // The home page's stage palette, in 3D: a day and a night one.
 const DAY = {
   skyTop: '#3d98e4', skyMid: '#86caf6', skyHorizon: '#c4e8fb',
-  grass: '#78c05e', grassHi: '#8ccc6c', soil: '#c9926a',
+  grass: '#6fd04e', grassHi: '#8ee068', soil: '#d49a6a',
   brick: ['#e0a070', '#d89468', '#d28a5e', '#e2aa7c'],
-  pipe: ['#3fb24c', '#38a846'], rim: '#4cc45a',
-  hillFar: '#b6dca0', hillNear: '#7fc268', cloud: '#fbfdff',
+  pipe: ['#2fbf49', '#29b343'], rim: '#42d65c',
+  hillFar: '#b4e69a', hillNear: '#6ecb55', cloud: '#fbfdff',
   flag: '#e0604f', pole: '#f4f7f1', ball: '#f6cf4a',
   rock: ['#bdb6a8', '#aca498', '#c7bfb0', '#a29b8e'],
   bush: ['#4ea648', '#5dba56', '#439a41'],
   flowers: ['#ffffff', '#ffd84a', '#ff82ac', '#ff5a4a', '#a98bff'],
   tuft: ['#5fb04c', '#78c45a', '#8fd468', '#4a9c42'],
   mountain: '#8197bd', snow: '#f7fbff',
-  wall: '#efe4cf', roof: '#3f74d4', trim: '#d2bf9b', glass: '#3a4f7a', gate: '#6b5a48',
-  water: '#2f9bdc', waterfall: '#ffffff', mist: '#ffffff', wood: '#ffffff', coin: '#ffffff', gold: '#ffffff', stone: '#d6ccb8',
+  wall: '#f1e6cf', roof: '#e0643a', trim: '#d6bf94', glass: '#3a4f7a', gate: '#6b5a48', moss: '#86c45c', brass: '#e0a840', bank: '#4f8a3a',
+  water: '#ffffff', waterfall: '#ffffff', mist: '#ffffff', wood: '#f0cfa6', coin: '#ffffff', gold: '#ffffff', stone: '#d6ccb8',
   fill: { sky: [0.56, 0.64, 0.76], ground: [0.34, 0.38, 0.24], sun: [0.98, 0.9, 0.72], rim: [0.55, 0.68, 0.9] },
   sunDir: [-0.45, 0.8, 0.4], coinGlow: 0, windowGlow: 0, shadow: 0.42,
 }
@@ -94,7 +94,7 @@ const NIGHT: typeof DAY = {
   skyTop: '#070c1a', skyMid: '#0d1830', skyHorizon: '#1b2d52',
   grass: '#4a8c78', grassHi: '#245036', soil: '#5a5470',
   brick: ['#8a6a62', '#7e605a', '#745a52', '#90706a'],
-  pipe: ['#2f9a74', '#2a8c6a'], rim: '#3aa886',
+  pipe: ['#3d8450', '#357a47'], rim: '#46985c',
   hillFar: '#37677a', hillNear: '#2c6a5e', cloud: '#2d3a5a',
   flag: '#b0605c', pole: '#bcc7da', ball: '#d6b64a',
   rock: ['#6e7488', '#656b80', '#767c92', '#5f6579'],
@@ -102,8 +102,8 @@ const NIGHT: typeof DAY = {
   flowers: ['#aeb8d8', '#c9bb5a', '#c4709a', '#c45e56', '#8a78d6'],
   tuft: ['#3f8a78', '#4c9a84', '#5aa890', '#357868'],
   mountain: '#4a5f94', snow: '#c4d2f0',
-  wall: '#8d92b0', roof: '#34498f', trim: '#6c7090', glass: '#ffd27a', gate: '#2b2a3a',
-  water: '#1f4f96', waterfall: '#8fb8f0', mist: '#9fb6e0', wood: '#7e88ae', coin: '#ffffff', gold: '#ffffff', stone: '#9097b4',
+  wall: '#8d92b0', roof: '#7a4658', trim: '#6c7090', glass: '#ffd27a', gate: '#2b2a3a', moss: '#4c7a64', brass: '#a58240', bank: '#22392f',
+  water: '#3a6b66', waterfall: '#8fb8f0', mist: '#9fb6e0', wood: '#7e88ae', coin: '#ffffff', gold: '#ffffff', stone: '#9097b4',
   fill: { sky: [0.17, 0.25, 0.46], ground: [0.07, 0.1, 0.17], sun: [0.34, 0.44, 0.78], rim: [0.25, 0.42, 0.8] },
   sunDir: [0.4, 0.78, 0.3], coinGlow: 0.5, windowGlow: 1, shadow: 0.5,
 }
@@ -125,6 +125,14 @@ interface View {
   tanH: number
   /** 0 for a tall window, where the DSi covers the middle and the level shows above and below it, to 1 for a wide one, where it shows at the sides. */
   wide: number
+  /** The level group's world placement and the camera's resting pose, to project points the way the open view sees them. */
+  origin: Vector3
+  tilt: number
+  cam: Vector3
+  elev: number
+  /** The canvas size in px, rounded. */
+  w: number
+  h: number
 }
 const smooth = (t: number) => {
   const k = Math.max(0, Math.min(1, t))
@@ -148,6 +156,8 @@ const _q = new Quaternion()
 const _p = new Vector3()
 const _s = new Vector3()
 const UP = new Vector3(0, 1, 0)
+const AX = new Vector3(1, 0, 0)
+const _w = new Vector3()
 function writeItems(mesh: InstancedMesh, items: Item[]) {
   items.forEach((it, i) => {
     const s = it.s ?? [1, 1, 1]
@@ -238,7 +248,8 @@ function litShader<M extends MeshStandardMaterial>(m: M, u: LightU, ibl = false)
           vec3 wn = normalize(uToLevel * inverseTransformDirection(normal, viewMatrix));
           float up = wn.y * 0.5 + 0.5;
           vec3 add = mix(uGround, uSky, up);
-          add += uSun * max(dot(wn, uSunDir), 0.0);
+          float nl = dot(wn, uSunDir);
+          add += uSun * (0.1 + 0.42 * smoothstep(-0.05, 0.2, nl) + 0.48 * smoothstep(0.38, 0.62, nl));
           float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
           add += uRim * rimF * (0.3 + 0.7 * up);
           totalEmissiveRadiance += diffuseColor.rgb * add * (1.0 - metalnessFactor);
@@ -287,7 +298,8 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     return Math.atan2(pathX(z - dz) - pathX(z + dz), -2 * dz)
   }
   // The waterfall pours off a cliff at the stream's head, on the left.
-  const fallX = across(-0.6, -50)
+  const wideModeEarly = v.wide > 0.5
+  const fallX = across(v.wide > 0.5 ? -0.6 : -0.7, -50)
   // The stream wanders across the meadow; the bridge is where the path meets it.
   const streamZ = (x: number) => STREAM_Z + 1.5 * Math.sin(x * 0.075 + 0.8) + 0.8 * Math.sin(x * 0.19)
   const STREAM_W = 1.9
@@ -313,21 +325,29 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   }
   const std = (o: ConstructorParameters<typeof MeshStandardMaterial>[0], ibl = false) => litShader(track(new MeshStandardMaterial({ toneMapped: false, envMapIntensity: 0.12, ...o })), U, ibl)
   // Materials, each with the maps painted for it.
-  const grassMat = std({ vertexColors: true, map: T.grass.map, normalMap: T.grass.normalMap, normalScale: new Vector2(0.8, 0.8), roughness: 0.95 })
+  const grassMat = std({ vertexColors: true, map: T.grass.map, roughness: 0.95 })
+  const hillMat = std({ vertexColors: true, map: T.hill.map, roughness: 0.95 })
+  const foliageMat = std({ vertexColors: true, roughness: 0.9 })
   const bladeMat = std({ vertexColors: true, side: DoubleSide, roughness: 0.9 })
-  const brickMat = std({ map: T.brick.map, normalMap: T.brick.normalMap, normalScale: new Vector2(1.1, 1.1), roughnessMap: T.brick.roughnessMap, roughness: 1 })
-  const rockMat = std({ map: T.rock.map, normalMap: T.rock.normalMap, roughness: 0.92, flatShading: false })
-  const woodMat = std({ map: T.wood.map, normalMap: T.wood.normalMap, color: P.wood, roughness: 0.82 })
+  const brickMat = std({ map: T.brick.map, normalMap: T.brick.normalMap, normalScale: new Vector2(0.8, 0.8), roughness: 0.7 })
+  const rockMat = std({ map: T.rock.map, roughness: 0.9 })
+  const woodMat = std({ map: T.wood.map, color: P.wood, roughness: 0.8 })
   const goldMat = std({ map: T.gold.map, normalMap: T.gold.normalMap, normalScale: new Vector2(1.2, 1.2), metalness: 0.7, roughness: 0.3, envMapIntensity: 1.1, emissive: new Color('#f6c030'), emissiveIntensity: P.coinGlow * 0.15 }, true)
   const coinMat = std({ map: T.coin, metalness: 0.8, roughness: 0.3, envMapIntensity: 2.4, emissive: new Color('#f6c030'), emissiveIntensity: 0.14 + P.coinGlow * 0.35 }, true)
   const pipeMat = litShader(track(new MeshPhysicalMaterial({ toneMapped: false, vertexColors: true, roughness: 0.34, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 0.85 })), U, true)
-    const castleMat = std({ map: T.stone.map, normalMap: T.stone.normalMap, vertexColors: true, roughness: 0.9 })
-  const mountainMat = std({ vertexColors: true, flatShading: true, roughness: 0.95, envMapIntensity: 0.05 })
+    const castleMat = std({ map: T.stone.map, normalMap: T.stone.normalMap, normalScale: new Vector2(0.6, 0.6), vertexColors: true, roughness: 0.85 })
+  const mountainMat = std({ vertexColors: true, roughness: 0.95, envMapIntensity: 0.05 })
   const flagMat = std({ vertexColors: true, side: DoubleSide, roughness: 0.45, metalness: 0.25, envMapIntensity: 0.5 }, true)
-  const waterMat = std({ vertexColors: true, color: P.water, normalMap: T.ripples.normalMap, normalScale: new Vector2(0.7, 0.7), roughness: 0.22, metalness: 0.05, envMapIntensity: 0.4 }, true)
-  const fallMat = track(new MeshBasicMaterial({ map: T.fall, color: P.waterfall, toneMapped: false }))
+  const waterMat = std({ vertexColors: true, color: P.water, map: T.water.map, roughness: 0.3, metalness: 0, envMapIntensity: 0.35 }, true)
+  const bankMat = std({ vertexColors: true, roughness: 1 })
+  const brassMat = std({ color: P.brass, metalness: 0.85, roughness: 0.3, envMapIntensity: 1.6 }, true)
+  const foamMat = track(new MeshBasicMaterial({ color: dark ? '#7f93b4' : '#ffffff', vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }))
+  foamMat.forceSinglePass = true
+  const splashMat = track(new MeshBasicMaterial({ map: T.mist, color: P.mist, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }))
+  const fallMat = track(new MeshBasicMaterial({ map: T.fall, color: P.waterfall, vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }))
+  fallMat.forceSinglePass = true
   const windowMat = track(new MeshBasicMaterial({ color: P.glass, toneMapped: false }))
-  const shadowMat = track(new MeshBasicMaterial({ map: T.blob, transparent: true, opacity: P.shadow, depthWrite: false, toneMapped: false, color: '#10201a', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))
+  const shadowMat = track(new MeshBasicMaterial({ map: T.blob, transparent: true, opacity: P.shadow, depthWrite: false, toneMapped: false, color: '#0c1a14', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))
   shadowMat.forceSinglePass = true
   const flat = track(new MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: DoubleSide }))
   const instances: InstancedMesh[] = []
@@ -340,10 +360,39 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   }
   const box = (g = new BoxGeometry(1, 1, 1)) => bakeAO(g, 0.7)
 
+  // ---- Keeping props off the DSi, the Music button and the frame edges, as seen from both camera poses
+  // (the intro's low one, which the layout is built for, and the open view's high one).
+  const toOpen = (p: [number, number, number]) => {
+    _w.set(p[0], p[1], p[2]).multiplyScalar(SCALE).applyAxisAngle(AX, v.tilt).add(v.origin).sub(v.cam)
+    const depth = -(_w.y * Math.sin(v.elev) + _w.z * Math.cos(v.elev))
+    if (depth < 0.05) return { x: 9, y: 9, t: 1 }
+    return { x: _w.x / (depth * v.tanH), y: (_w.y * Math.cos(v.elev) - _w.z * Math.sin(v.elev)) / (depth * TANV), t: depth / SCALE }
+  }
+  const lerpW = (a: number, b: number) => a + (b - a) * v.wide
+  // The shut and spinning DSi in the intro, as one box (wide: a broad low box; tall: nearly the width of the screen).
+  const introRect: Rect = [-lerpW(0.87, 0.6), -lerpW(0.32, 0.72), lerpW(0.87, 0.6), lerpW(0.34, 0.62)]
+  const openRects = deviceRects(0.05 / A, 0.05)
+  // The Music button, top right: about 98 by 52 px of the corner.
+  const buttonBox: Rect = [1 - 98 / (v.w / 2), 1 - 52 / (v.h / 2), 1, 1]
+  const boxFor = (proj: (p: [number, number, number]) => { x: number; y: number; t: number }, p: [number, number, number], hw: number, up: number, down: number): Rect => {
+    const c = proj(p)
+    return [c.x - hw / (c.t * v.tanH), c.y - down / (c.t * TANV), c.x + hw / (c.t * v.tanH), c.y + up / (c.t * TANV)]
+  }
+  const cut = (b: Rect) => (b[0] < -0.97 && b[2] > -0.97) || (b[0] < 0.97 && b[2] > 0.97) || (b[1] < -0.97 && b[3] > -0.97) || (b[1] < 0.97 && b[3] > 0.97)
+  /** A prop of this half-width, height above and depth below its point is clear of the DSi and the button in both poses (and, if asked, whole in the frame). */
+  const clearOf = (p: [number, number, number], hw: number, up: number, down: number, edges: boolean) => {
+    for (const [proj, rects] of [[toScreen, [introRect]], [toOpen, openRects]] as const) {
+      const b = boxFor(proj, p, hw, up, down)
+      if (rects.some(rr => overlaps(b, rr)) || overlaps(b, buttonBox)) return false
+      if (edges && cut(b)) return false
+    }
+    return true
+  }
+
   // The meadow: a patched, textured grass top over a layer of soil rock, running far off.
-  const LEN = 170
+  const LEN = 200
   const gr = rng(5)
-  const grassGeo = track(new PlaneGeometry(240, LEN, 80, 68))
+  const grassGeo = track(new PlaneGeometry(240, LEN, 60, 50))
   grassGeo.rotateX(-Math.PI / 2)
   grassGeo.translate(0, 0, 9 - LEN / 2)
   {
@@ -352,7 +401,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     const gc = new Color(P.grass)
     const hi = new Color(P.grassHi)
     const mixc = new Color()
-    paintVertices(scaleUV(grassGeo, 240 / 7, LEN / 7), p => {
+    paintVertices(scaleUV(grassGeo, 240 / 12, LEN / 12), p => {
       let t = 0
       for (const b of bumps) t += b.k * Math.max(0, 1 - Math.hypot(p.x - b.x, p.z - b.z) / b.r) ** 2
       mixc.copy(gc).lerp(hi, 0.5 + Math.max(-0.5, Math.min(0.5, t * 0.6)))
@@ -376,8 +425,8 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     if (inStream(cx, z, 1.4)) continue
     for (let k = -1.5; k <= 1.5; k += 1) {
       bricks.push({
-        p: [cx + k * Math.cos(ry), 0.1, z - k * Math.sin(ry)],
-        s: [0.97, 0.22, 1.2],
+        p: [cx + k * Math.cos(ry), 0.1 + r() * 0.012, z - k * Math.sin(ry)],
+        s: [1.1, 0.22, 1.36],
         ry,
         color: P.brick[Math.floor(r() * P.brick.length)],
       })
@@ -396,16 +445,25 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     [pathX(-5) + 3.9, -5, 2.4], [pathX(-12) - 3.9, -12, 3.4], [pathX(-20) + 3.9, -20, 3.4], [pathX(-28) - 3.9, -28, 4.4],
     [pathX(-37) + 3.9, -37, 2.4], [pathX(-48) - 3.9, -48, 3.4], [pathX(-58) + 3.9, -58, 4.4], [pathX(-68) - 3.9, -68, 2.4],
     [across(-0.8, -10), -10, 3.4], [across(-0.78, -26), -26, 2.4], [across(-0.8, -42), -42, 4.4], [across(-0.72, -60), -60, 3.4],
-  ].filter(([x, z]) => !inStream(x, z, 3.2)) as [number, number, number][]
+  ].filter(([x, z, h]) => !inStream(x, z, 3.2) && clearOf([x, 0, z], 1.1, h, 0, false)) as [number, number, number][]
   const bodies: Item[] = []
   const rims: Item[] = []
+  const bands: Item[] = []
+  const rivets: Item[] = []
   const shadows: Item[] = []
   const pipeColors = P.pipe
   pipeSpots.forEach(([x, z, h], i) => {
     const color = pipeColors[i % pipeColors.length]
     bodies.push({ p: [x, (h - 0.55) / 2, z], s: [1, h - 0.55, 1], color })
     rims.push({ p: [x, h - 0.275, z], s: [1, 0.55, 1], color: P.rim })
-    shadows.push({ p: [x + 0.25, 0.035, z + 0.2], s: [2.9, 1, 2.9] })
+    shadows.push({ p: [x + 0.4, 0.035, z - 0.1], s: [3.3, 1, 3.3] })
+    // A brass band just under the rim, with rivets round it.
+    const by = h - 0.55 - 0.14
+    bands.push({ p: [x, by, z] })
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * Math.PI * 2
+      rivets.push({ p: [x + Math.cos(a) * 0.87, by, z + Math.sin(a) * 0.87] })
+    }
   })
   // The body darkens toward the ground; the rim is a lathe with a rounded lip and a dark hollow.
   add(paintVertices(new CylinderGeometry(0.78, 0.78, 1, 24, 4, true), p => {
@@ -419,11 +477,13 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     const hollow = Math.hypot(p.x, p.z) < 0.735 ? 0.3 + 0.35 * smooth((p.y + 0.1) * 2.5) : 1
     return [hollow, hollow, hollow]
   }), pipeMat, rims)
+  add(new CylinderGeometry(0.83, 0.83, 0.26, 28, 1, true), brassMat, bands)
+  add(new SphereGeometry(0.085, 8, 6), brassMat, rivets)
 
-  // Floating blocks, in short rows: bricks, with a gold block in the middle of the longer ones.
+  // Floating platforms: gold crates (alone or on a mossy stone slab) and little pairs of bricks. Each is whole on
+  // screen and clear of the DSi and the button, in both camera poses, and clear of the path's far end.
   const blocks: Item[] = []
   const goldBlocks: Item[] = []
-  // The path's last stretch and the flag, on screen: nothing else goes there.
   const flagTop = toScreen([pathX(FZ), flagBase + poleH + 2, FZ])
   const roadNearEnd = toScreen([pathX(-80), 0, -80])
   const roadEnd = toScreen([pathX(FZ), flagBase, FZ])
@@ -433,54 +493,45 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     Math.max(roadNearEnd.x, roadEnd.x, flagTop.x) + 0.2,
     flagTop.y + 0.08,
   ]
-  // Rows of blocks are kept only where they are whole on screen, do not overlap one another and
-  // leave the path's end clear; on a wide window that leaves one or two on the right.
-  const rowBoxes: Rect[] = []
+  const taken: Rect[] = []
   const coins: Item[] = []
-  const row = (cx: number, z: number, y: number, n: number) => {
+  const platform = (kind: 'crate' | 'slab' | 'bricks', cx: number, z: number, y: number) => {
+    const hw = kind === 'bricks' ? 1.5 : 1.15
+    if (!clearOf([cx, y, z], hw + 0.2, 1, 1.2, true)) return
     const c = toScreen([cx, y, z])
-    const box = around(c.x, c.y, ((n * 1.35) / 2 + 0.2) / (c.t * v.tanH), 0.9 / (c.t * TANV))
-    const edgeOk = Math.max(Math.abs(box[0]), Math.abs(box[2])) < 0.97 || Math.min(Math.abs(box[0]), Math.abs(box[2])) > 1.03
-    if (!edgeOk || overlaps(box, endBox) || rowBoxes.some(b => overlaps(b, around(c.x, c.y, (box[2] - box[0]) / 2 + 0.04, (box[3] - box[1]) / 2 + 0.04)))) return
-    rowBoxes.push(box)
-    for (let i = 0; i < n; i++) {
-      const p: [number, number, number] = [cx + (i - (n - 1) / 2) * 1.35, y, z]
-      if (n >= 3 && i === Math.floor(n / 2)) goldBlocks.push({ p, s: [1.3, 1.3, 1.3], ry: 0 })
-      else blocks.push({ p, s: [1.3, 1.3, 1.3], color: P.brick[(i + n) % P.brick.length] })
-      shadows.push({ p: [p[0] + 0.5, 0.035, p[2] + 0.4], s: [2.1, 1, 2.1] })
+    const box = around(c.x, c.y, (hw + 0.5) / (c.t * v.tanH), 1.4 / (c.t * TANV))
+    if (overlaps(box, endBox) || taken.some(b => overlaps(b, box))) return
+    taken.push(box)
+    if (kind === 'bricks') {
+      blocks.push({ p: [cx - 0.72, y, z], s: [1.3, 1.3, 1.3], color: P.brick[0] }, { p: [cx + 0.72, y, z], s: [1.3, 1.3, 1.3], color: P.brick[2] })
+    } else {
+      if (kind === 'slab') stones.push({ p: [cx, y - 0.95, z], s: [1.9, 0.42, 1.6], ry: cx, color: P.moss })
+      goldBlocks.push({ p: [cx, y, z], s: [1.25, 1.25, 1.25], ry: (cx % 1) * 0.3 })
     }
-    // A coin hovering over the middle of the row.
-    coins.push({ p: [cx, y + 1.6, z] })
+    shadows.push({ p: [cx + 0.6, 0.035, z - 0.4], s: [2.6, 1, 2.6] })
   }
-  row(pathX(-14), -14, 6.2, 4)
-  row(pathX(-36), -36, 5.8, 3)
-  row(pathX(-26), -26, 7, 3)
-  row(pathX(-50), -50, 6.8, 3)
-  row(pathX(-64), -64, 6, 4)
-  row(across(-0.82, -18), -18, 5.6, 3)
-  row(across(-0.84, -34), -34, 6.6, 4)
-  row(across(-0.86, -8), -8, 5.2, 2)
-  // A tall window has no room for the rows above: add a short row of small bricks hovering in the open
-  // band to the left of the path, below the DSi, placed from a screen target.
-  if (v.wide < 0.5) {
-    const ny = -0.62
-    const ground2 = v.camY / (SING - ny * TANV * COSG)
-    const base = screenAt(-0.74, ny, ground2 * 0.7)
-    for (let i = 0; i < 3; i++) blocks.push({ p: [base[0] + (i - 1) * 0.48, base[1], base[2]], s: [0.45, 0.45, 0.45], color: P.brick[i % P.brick.length] })
-  }
+  platform('crate', pathX(-14), -14, 6.2)
+  platform('bricks', pathX(-36), -36, 5.8)
+  platform('slab', pathX(-26), -26, 7)
+  platform('crate', pathX(-50), -50, 6.8)
+  platform('bricks', pathX(-64), -64, 6)
+  platform('slab', across(-0.82, -18), -18, 5.6)
+  platform('crate', across(-0.84, -34), -34, 6.6)
+  platform('bricks', across(-0.86, -8), -8, 5.2)
+  platform('crate', across(-0.56, -22), -22, 6.2)
+  platform('slab', across(-0.9, -28), -28, 5)
   // The flag's base is a block too.
   blocks.push({ p: [pathX(FZ), flagBase + 0.7, FZ], s: [2.4, 1.4, 2.4], color: P.brick[2] })
   blocks.push(...bricks)
 
-  // Coin arcs over the path, standing on edge and spinning slowly.
-  const arcs: [z: number, n: number, radius: number][] = [[-15, 7, 2.6], [-28, 7, 2.8], [-42, 7, 3], [-58, 7, 3.2]]
-  for (const [z, n, rad] of arcs) {
+  // One deliberate arc of coins down the middle of the path, standing on edge and spinning slowly.
+  for (let i = 0; i < 9; i++) {
+    const t = i / 8
+    const z = -10 - t * 20
     const cx = pathX(z)
-    if (inStream(cx, z, 0.5)) continue
-    for (let i = 0; i < n; i++) {
-      const t = (i / (n - 1)) * Math.PI
-      coins.push({ p: [cx - Math.cos(t) * rad, 1.15 + Math.sin(t) * rad * 0.85, z], s: [1, 1, 1], ry: 0.5 })
-    }
+    const y = 1.2 + Math.sin(Math.PI * t) * 2.6
+    if (inStream(cx, z, 1) || !clearOf([cx, y, z], 0.5, 0.5, 0.5, true)) continue
+    coins.push({ p: [cx, y, z], s: [1, 1, 1], ry: 0.5 })
   }
   const coinGeo = track(new CylinderGeometry(0.42, 0.42, 0.1, 22).rotateX(Math.PI / 2))
   const coinMesh = add(coinGeo, coinMat, coins)
@@ -489,17 +540,22 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   // The wooden bridge where the path meets the stream: planks on a shallow arch, with posts and rails.
   const planks: Item[] = []
   {
-    const span = 2 * (STREAM_W + 0.9)
-    const n = Math.round(span / 0.62)
-    const yAt = (t: number) => 0.3 + 0.42 * Math.sin(Math.PI * t)
+    const span = 2 * (STREAM_W + 1.5)
+    const yAt = (_t: number) => 0.27
     const side = (z: number, off: number): [number, number, number] => {
       const ry = pathRy(z)
       return [pathX(z) + off * Math.cos(ry), 0, z - off * Math.sin(ry)]
     }
-    for (let i = 0; i <= n; i++) {
-      const z = bridgeZ + span / 2 - (i / n) * span
+    // The deck: a few long, flat boards (the texture draws the planks) over one dark beam, so no gaps and no steps show.
+    const pieces = 4
+    for (let i = 0; i < pieces; i++) {
+      const z = bridgeZ + span / 2 - ((i + 0.5) / pieces) * span
       const c = side(z, 0)
-      planks.push({ p: [c[0], yAt(i / n) - 0.08, z], s: [4.0, 0.16, 0.5], ry: pathRy(z) + (r() - 0.5) * 0.03 })
+      planks.push({ p: [c[0], 0.27 - 0.08, z], s: [4.1, 0.16, span / pieces + 0.14], ry: pathRy(z) })
+    }
+    {
+      const c = side(bridgeZ, 0)
+      planks.push({ p: [c[0], 0.27 - 0.26, bridgeZ], s: [4.2, 0.24, span + 0.1], ry: pathRy(bridgeZ), color: '#4a382a' })
     }
     for (const off of [-1.85, 1.85]) {
       const m = 6
@@ -540,45 +596,75 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
       prev = p
     }
   }
-  // The stream: a ribbon along the meadow, foam-pale at its edges, with stones along both banks.
+  // The stream: a darker wet bank, the water (darker down the middle, with white ripple lines) and a foam line at each
+  // edge, with stones in clusters along the banks, some half in the water.
   {
     const x0 = -62
     const x1 = 56
     const seg = 90
-    const across6 = [-1, -0.82, -0.35, 0.35, 0.82, 1]
-    const pos: number[] = []
-    const col: number[] = []
-    const uvs: number[] = []
-    const idx: number[] = []
-    for (let i = 0; i <= seg; i++) {
-      const x = x0 + (i / seg) * (x1 - x0)
-      const zc = streamZ(x)
-      across6.forEach((a, j) => {
-        pos.push(x, a === -1 || a === 1 ? 0.035 : 0.06, zc + a * STREAM_W)
-        const e = Math.abs(a) > 0.9 ? 1.6 : Math.abs(a) > 0.7 ? 1.25 : 0.9
-        col.push(0.6 * e, 0.8 * e, 1)
-        uvs.push(x / 7, j * 0.25)
-      })
-      if (i) for (let j = 0; j < 5; j++) {
-        const a = (i - 1) * 6 + j
-        const b = i * 6 + j
-        idx.push(a, a + 1, b, a + 1, b + 1, b)
+    const ribbon = (halfW: number, shift: number, cols: number[], yAt: (a: number) => number, colorAt: (a: number, i: number) => number[], uvU: number) => {
+      const pos: number[] = []
+      const col: number[] = []
+      const uvs: number[] = []
+      const idx: number[] = []
+      const n = cols.length
+      for (let i = 0; i <= seg; i++) {
+        const x = x0 + (i / seg) * (x1 - x0)
+        const zc = streamZ(x) + shift
+        cols.forEach((a, j) => {
+          pos.push(x, yAt(a), zc + a * halfW)
+          col.push(...colorAt(a, i))
+          uvs.push(x / uvU, (a + 1) * 0.5 * 0.5)
+        })
+        if (i) for (let j = 0; j < n - 1; j++) {
+          const a = (i - 1) * n + j
+          const b = i * n + j
+          idx.push(a, a + 1, b, a + 1, b + 1, b)
+        }
       }
+      const g = new BufferGeometry()
+      g.setAttribute('position', new Float32BufferAttribute(pos, 3))
+      g.setAttribute('color', new Float32BufferAttribute(col, col.length / pos.length * 3))
+      g.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
+      g.setIndex(idx)
+      g.computeVertexNormals()
+      return g
     }
-    const geo = track(new BufferGeometry())
-    geo.setAttribute('position', new Float32BufferAttribute(pos, 3))
-    geo.setAttribute('color', new Float32BufferAttribute(col.map(c => Math.min(1, c)), 3))
-    geo.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
-    geo.setIndex(idx)
-    geo.computeVertexNormals()
-    const water = new Mesh(geo, waterMat)
-    root.add(water)
-    // Stones along the banks.
-    for (let x = x0 + 2; x < x1 - 2; x += 0.9 + r() * 0.7) {
-      for (const sd of [-1, 1]) {
-        if (Math.abs(x - pathX(streamZ(x))) < 2.9) continue
-        const sz = 0.5 + r() * 0.7
-        stones.push({ p: [x, 0.05, streamZ(x) + sd * (STREAM_W + 0.25 + r() * 0.35)], s: [0.55 * sz, 0.32 * sz, 0.5 * sz], ry: r() * 6, color: P.rock[Math.floor(r() * P.rock.length)] })
+    const gcol = new Color(P.grass)
+    const bcol = new Color(P.bank)
+    const mixc = new Color()
+    const bank = track(ribbon(STREAM_W + 1.1, 0, [-1, -0.8, -0.55, 0.55, 0.8, 1], () => 0.022, a => {
+      mixc.copy(gcol).lerp(bcol, smooth((0.95 - Math.abs(a)) / 0.4))
+      return [mixc.r, mixc.g, mixc.b]
+    }, 5))
+    root.add(new Mesh(bank, bankMat))
+    const water = track(ribbon(STREAM_W, 0, [-1, -0.82, -0.35, 0.35, 0.82, 1], a => (Math.abs(a) > 0.9 ? 0.04 : 0.065), a => {
+      const c = 0.74 + 0.26 * Math.min(1, Math.abs(a) ** 1.3 * 1.15)
+      return [c, c, c]
+    }, 5))
+    root.add(new Mesh(water, waterMat))
+    const fr = rng(81)
+    const phase = Array.from({ length: seg + 1 }, () => 0.5 + fr() * 0.5)
+    const foam = (sd: number) => ribbon(0.36, sd * (STREAM_W - 0.14), [-1, 0, 1], () => 0.085, (a, i) => [1, 1, 1, (1 - Math.abs(a)) * phase[i]], 5)
+    const foams = track(mergeGeometries([foam(-1), foam(1)]) as BufferGeometry)
+    const foamMesh = new Mesh(foams, foamMat)
+    foamMesh.renderOrder = 2
+    root.add(foamMesh)
+    // Stones: a few clusters, one big stone and smaller ones round it, on the bank or in the water.
+    const sc2 = rng(63)
+    for (let tries = 0, made = 0; tries < 120 && made < 16; tries++) {
+      const cxs = x0 + 6 + sc2() * (x1 - x0 - 12)
+      if (Math.abs(cxs - pathX(streamZ(cxs))) < 5) continue
+      const sd = sc2() < 0.5 ? -1 : 1
+      const base = streamZ(cxs) + sd * (STREAM_W + (sc2() - 0.6) * 1.3)
+      made++
+      const cnt = 2 + Math.floor(sc2() * 4)
+      for (let k = 0; k < cnt; k++) {
+        const sz = k === 0 ? 0.8 + sc2() * 0.7 : 0.25 + sc2() * 0.5
+        const ox = k === 0 ? 0 : (sc2() - 0.5) * 2.4
+        const oz = k === 0 ? 0 : (sc2() - 0.5) * 1.5
+        stones.push({ p: [cxs + ox, sz * 0.1, base + oz], s: [sz * (0.9 + sc2() * 0.4), sz * 0.62, sz], ry: sc2() * 6, color: P.rock[Math.floor(sc2() * P.rock.length)] })
+        if (k === 0) shadows.push({ p: [cxs + sz * 0.5, 0.035, base - sz * 0.3], s: [sz * 3, 1, sz * 3] })
       }
     }
   }
@@ -588,29 +674,71 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     Math.abs(x - pathX(z)) > 3.1 + pad && !inStream(x, z, 0.9 + pad) && !pipeSpots.some(([px, pz]) => Math.hypot(px - x, pz - z) < 1.9 + pad)
   const sr = rng(77)
 
-  // The waterfall: boulders piled either side of a falling sheet of water, mist at its foot.
+  // The waterfall: rounded boulders piled either side of a curved sheet of water with a soft edge, a splash pool with foam, mist.
   const fallZ = -52
   const fallH = 13
+  const cliffs: Item[] = []
+  // Smaller on a tall window, where the level is seen narrow.
+  const fk = wideModeEarly ? 1 : 0.5
   {
-    const boulder = (x: number, z: number, sx: number, sy: number, sz: number, c: number) => stones.push({ p: [fallX + x, sy * 0.35, fallZ + z], s: [sx * 0.8, sy * 0.8, sz * 0.8], ry: sr() * 6, color: P.rock[c % P.rock.length] })
-    boulder(0, -4.2, 11, 15, 5, 0)
-    // A pool at the foot of the fall.
-    const pool = track(flatColor(scaleUV(new PlaneGeometry(9, 6).rotateX(-Math.PI / 2), 1.3, 0.9)))
-    const poolMesh = new Mesh(pool, waterMat)
-    poolMesh.position.set(fallX, 0.07, fallZ + 3.2)
-    root.add(poolMesh)
-    boulder(-5.2, -1.6, 4.6, 9.5, 4.2, 1)
-    boulder(5.2, -1.4, 4.4, 10.5, 4, 2)
-    boulder(-8.5, -3, 4.5, 6, 4.5, 3)
-    boulder(8.5, -2.6, 4, 5.2, 4, 0)
-    boulder(-3, 0.6, 2.6, 3.4, 2.2, 2)
-    boulder(3.4, 0.9, 2.4, 3, 2.1, 1)
-    boulder(0, 0.5, 2.8, 1.1, 2, 3)
-    const sheet = track(scaleUV(new PlaneGeometry(3.4, fallH), 1, 2.4))
+    const boulder = (x: number, z: number, sx: number, sy: number, sz: number, c: number) => cliffs.push({ p: [fallX + x * fk, sy * 0.3 * fk, fallZ + z * fk], s: [sx * 0.85 * fk, sy * 0.85 * fk, sz * 0.85 * fk], ry: sr() * 6, color: P.rock[c % P.rock.length] })
+    boulder(0, -4.4, 11.5, 15, 5.5, 0)
+    boulder(-5.4, -2, 4.8, 9.5, 4.4, 1)
+    boulder(5.4, -1.8, 4.6, 10.5, 4.2, 2)
+    boulder(-8.8, -3.4, 4.6, 6, 4.6, 3)
+    boulder(8.8, -3, 4.2, 5.2, 4.2, 0)
+    boulder(-3.3, 0.4, 2.6, 3.2, 2.4, 2)
+    boulder(3.6, 0.6, 2.5, 2.8, 2.3, 1)
+    // The sheet: a ribbon that leaves the cliff top in a curved lip, drops, and bulges a little at the foot; clear at its sides.
+    const cols = [-1, -0.62, 0, 0.62, 1]
+    const rows = 16
+    const pos: number[] = []
+    const col: number[] = []
+    const uvs: number[] = []
+    const idx: number[] = []
+    for (let j = 0; j <= rows; j++) {
+      const t = j / rows
+      const y = 0.4 + fallH * (1 - t)
+      const z = -1.1 * (1 - smooth(t / 0.16)) + 0.5 * smooth((t - 0.6) / 0.4)
+      cols.forEach((a, i) => {
+        const w = 2.5 * (1 + 0.1 * t)
+        pos.push(a * w, y - (1 - smooth(t / 0.12)) * 0.5, z)
+        const edge = Math.abs(a) > 0.9 ? 0 : Math.abs(a) > 0.6 ? 0.85 : 1
+        col.push(1, 1, 1, edge * (t < 0.04 ? 0.7 : 1))
+        uvs.push((a + 1) * 0.5, t * 2.4)
+        if (j && i) {
+          const b = j * cols.length + i
+          const aa = (j - 1) * cols.length + i - 1
+          idx.push(aa, b - 1, aa + 1, aa + 1, b - 1, b)
+        }
+      })
+    }
+    const sheet = track(new BufferGeometry())
+    sheet.setAttribute('position', new Float32BufferAttribute(pos, 3))
+    sheet.setAttribute('color', new Float32BufferAttribute(col, 4))
+    sheet.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
+    sheet.setIndex(idx)
     const fall = new Mesh(sheet, fallMat)
-    fall.position.set(fallX, fallH / 2 + 0.2, fallZ + 0.05)
-    fall.rotation.x = -0.04
+    fall.position.set(fallX, 0, fallZ)
+    fall.renderOrder = 3
+    fall.scale.setScalar(fk)
     root.add(fall)
+    // The splash pool at the foot, with foam on it.
+    const pool = track(flatColor(scaleUV(new PlaneGeometry(13, 7).rotateX(-Math.PI / 2), 1.6, 1)))
+    const poolMesh = new Mesh(pool, waterMat)
+    poolMesh.position.set(fallX, 0.07, fallZ + 3.6 * fk)
+    poolMesh.scale.setScalar(fk)
+    root.add(poolMesh)
+    const splash = track(mergeGeometries([
+      new PlaneGeometry(6.5, 3).rotateX(-Math.PI / 2).translate(0, 0.14, 0.6),
+      new PlaneGeometry(9.5, 5.2).rotateX(-Math.PI / 2).translate(0, 0.13, 2.8),
+      new PlaneGeometry(4.5, 2.2).rotateX(-Math.PI / 2).translate(-2.8, 0.15, 4.6),
+    ]) as BufferGeometry)
+    const splashMesh = new Mesh(splash, splashMat)
+    splashMesh.position.set(fallX, 0, fallZ)
+    splashMesh.renderOrder = 2
+    splashMesh.scale.setScalar(fk)
+    root.add(splashMesh)
   }
   const mistN = 34
   const mistPos = new Float32Array(mistN * 3)
@@ -633,11 +761,36 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   mist.frustumCulled = false
   root.add(mist)
 
+  // The landmark at the path's far end: a hillside fort (one squat tower, a gatehouse, a stepped wall), a stone arch bridge
+  // and a windmill. It is placed to the left of the path's end, away from the flag, and only if it fits whole in the frame
+  // clear of the DSi and the button; otherwise it is left out (the hills and mountains carry the skyline).
+  const wideMode = v.wide > 0.5
+  const LM_X0 = wideMode ? -38 : -17
+  const LM_X1 = wideMode ? 36 : 12
+  const lm = (() => {
+    const fx0 = pathX(FZ)
+    const cz = FZ - 14
+    for (const dx of wideMode ? [-34, -28, -42, -22, 34] : [-12, -18, -6, 14]) {
+      for (let k = wideMode ? 0.62 : 0.55; k > 0.26; k *= 0.93) {
+        const cx = fx0 + dx
+        if (Math.abs(cx - 8 * k - fx0) < 9 || Math.abs(cx + 6 * k - fx0) < 9) continue
+        const H = 9 + flagBase / k
+        const topY = -1.2 + (H + 16) * k
+        const pts = [[cx + LM_X0 * k, -1.2], [cx + LM_X1 * k, -1.2], [cx + LM_X0 * k, topY], [cx + LM_X1 * k, topY]].map(([x, y]) => toScreen([x, y, cz]))
+        const box: Rect = [Math.min(...pts.map(q => q.x)), Math.min(...pts.map(q => q.y)), Math.max(...pts.map(q => q.x)), Math.max(...pts.map(q => q.y))]
+        if (box[0] < -0.9 || box[2] > 0.9 || box[3] > 0.86 || overlaps(box, buttonBox) || (!wideMode && overlaps(box, introRect))) continue
+        return { cx, cz, k, H, box }
+      }
+    }
+    return null
+  })()
+
   // Round hills in layers, paler the further they are, with a crest that catches the light.
   const hills: Item[] = []
   const hr = rng(21)
   const hillAt = (x: number, z: number, w: number, hgt: number, far: number) => {
     if (Math.abs(x - pathX(z)) < w + 8) return
+    if (lm && z < -45 && Math.abs(x - lm.cx) < w + 44 * lm.k) return
     hills.push({ p: [x, -1.2, z], s: [w, hgt, w * 0.9], color: new Color(P.hillNear).lerp(new Color(P.hillFar), far).getStyle() })
   }
   for (let i = 0; i < 18; i++) {
@@ -651,7 +804,14 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   for (let i = 0; i < 12; i++) hillAt(-90 + i * 16 + (hr() - 0.5) * 8, -118 - hr() * 22, 16 + hr() * 12, 9 + hr() * 9, 0.85)
   // On a tall window the flag stands on a far hill of its own.
   if (flagBase > 0) hills.push({ p: [pathX(FZ), -1.4, FZ], s: [flagBase * 2.6, flagBase + 1.4, flagBase * 2.2], color: P.hillFar })
-  add(scaleUV(bakeAO(new SphereGeometry(1, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0.82), 5, 2.5), grassMat, hills)
+  if (lm) {
+    hills.push({ p: [lm.cx, -1.2, lm.cz], s: [24 * lm.k, lm.H * lm.k, 21.6 * lm.k], color: P.hillNear })
+    if (wideMode) {
+      hills.push({ p: [lm.cx + 31 * lm.k, -1.2, lm.cz - 4 * lm.k], s: [8 * lm.k, 4 * lm.k, 7.2 * lm.k], color: P.hillNear })
+      hills.push({ p: [lm.cx - 33 * lm.k, -1.2, lm.cz + 5 * lm.k], s: [7 * lm.k, 6.2 * lm.k, 6.3 * lm.k], color: P.hillNear })
+    }
+  }
+  add(scaleUV(bakeAO(new SphereGeometry(1, 22, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0.86), 4, 2), hillMat, hills)
 
   // Snowy mountains on the skyline: ridges of faceted cones, snow above a ragged line.
   {
@@ -671,20 +831,23 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
         const [a, b] = nudge.get(key) as [number, number]
         p.setXYZ(i, p.getX(i) * (1 + a * 0.28 * k), p.getY(i) + b * hgt * 0.04 * k, p.getZ(i) * (1 + a * 0.28 * k))
       }
-      return cone.translate(x, 0, z).toNonIndexed()
+      cone.deleteAttribute('normal')
+      cone.deleteAttribute('uv')
+      return cone.translate(x, 0, z)
     }
-    const ridge = mergeGeometries([peak(1, 1, 0, 0), peak(0.72, 0.68, 0.95, 0.2), peak(0.62, 0.55, -0.9, 0.1)]) as BufferGeometry
+    // Smooth-shaded: merge the cones' seams, so the faces blend instead of showing as shards.
+    const ridge = mergeVertices(mergeGeometries([peak(1, 1, 0, 0), peak(0.72, 0.68, 0.95, 0.2), peak(0.62, 0.55, -0.9, 0.1)]) as BufferGeometry)
     ridge.computeVertexNormals()
     paintVertices(ridge, (p, n) => {
       const s = smooth((p.y - 0.58) / 0.1)
-      const shade = 0.74 + 0.26 * Math.max(0, n.y) + 0.08 * n.x
+      const shade = 0.86 + 0.14 * Math.max(0, n.y) + 0.05 * n.x
       mix.copy(rock).lerp(snow, s).multiplyScalar(shade)
       return [mix.r, mix.g, mix.b]
     })
     const ms: Item[] = []
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 19; i++) {
       const w = 13 + mr() * 9
-      ms.push({ p: [-190 + i * 22 + (mr() - 0.5) * 12, -1, -150 - mr() * 10], s: [w, 12 + mr() * 12, w * 0.75], ry: mr() * 6.28 })
+      ms.push({ p: [-210 + i * 24 + (mr() - 0.5) * 12, -1, -178 - mr() * 12], s: [w * 1.3, (12 + mr() * 12) * 1.25, w * 0.95], ry: mr() * 6.28 })
     }
     add(ridge, mountainMat, ms)
   }
@@ -698,19 +861,30 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   })
   const cloudMat = track(new MeshBasicMaterial({ vertexColors: true, toneMapped: false, ...(dark ? { transparent: true, opacity: 0.7, depthWrite: false } : {}) }))
   // The moon's place on screen; clouds keep clear of it, and of the frame's edges and the horizon.
-  const moonAt = v.wide > 0.5 ? { x: 0.8, y: 0.72 } : { x: -0.6, y: 0.72 }
+  const MOON_R = v.wide > 0.5 ? 3.6 : 3.3
+  const moonAt = (() => {
+    const spots = v.wide > 0.5 ? [[0.82, 0.74], [-0.72, 0.76], [0.2, 0.84], [-0.3, 0.8]] : [[-0.6, 0.78], [0.1, 0.84], [0.5, 0.74], [-0.2, 0.7]]
+    const hw = (MOON_R * 2.5) / (150 * v.tanH)
+    const hh = (MOON_R * 2.5) / (150 * TANV)
+    for (const [x, y] of spots) {
+      const b = around(x, y, hw, hh)
+      if (b[0] < -0.93 || b[2] > 0.93 || b[3] > 0.95 || overlaps(b, buttonBox) || (lm && overlaps(b, around((lm.box[0] + lm.box[2]) / 2, (lm.box[1] + lm.box[3]) / 2, (lm.box[2] - lm.box[0]) / 2 + 0.02, (lm.box[3] - lm.box[1]) / 2 + 0.02)))) continue
+      return { x, y }
+    }
+    return { x: spots[0][0], y: spots[0][1] }
+  })()
   // A cloud is fine where it is whole in the frame and either fully behind the device or clear of its
   // outline by a margin (4% of the view height); anywhere else it is shrunk away, so none grazes an edge.
   const inner = deviceRects(0, 0)
   const outer = deviceRects(0.08 / A, 0.08)
   // The moon and the flag (pennant included) also keep clouds off them, as they drift by.
-  const moonBox = around(moonAt.x, moonAt.y, 5.5 / (150 * v.tanH) + 0.04, 5.5 / (150 * TANV) + 0.04)
+  const moonBox = around(moonAt.x, moonAt.y, (MOON_R * 2.5) / (150 * v.tanH) + 0.04, (MOON_R * 2.5) / (150 * TANV) + 0.04)
   const flagBox: Rect = [flagTop.x - 3.8 / (flagTop.t * v.tanH) - 0.05, roadEnd.y - 0.03, flagTop.x + 0.6 / (flagTop.t * v.tanH) + 0.05, flagTop.y + 0.05]
   const cloudClear = (nx: number, ny: number, w: number, h: number) => {
     const box = around(nx, ny, w, h)
     if (overlaps(box, moonBox) || overlaps(box, flagBox)) return false
     if (Math.max(Math.abs(box[0]), Math.abs(box[2])) > 0.95 && Math.min(Math.abs(box[0]), Math.abs(box[2])) < 1.05) return false
-    if (box[3] > 0.95 && box[1] < 1.05) return false
+    if (box[3] > 0.88) return false
     if (inner.some(rr => within(box, rr))) return true
     return !outer.some(rr => overlaps(box, rr))
   }
@@ -722,12 +896,12 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     const near = clouds.length < 3
     const t = near ? 35 + cr() * 25 : 70 + cr() * 60
     // No wider on screen than a fifth of the view, so a narrow window is not swamped.
-    const s = Math.min((near ? 0.7 + cr() * 0.4 : 1.2 + cr() * 1.0) * (0.7 + cr() * 0.4), (0.2 * t * v.tanH) / 2.9)
+    const s = Math.min((near ? 0.7 + cr() * 0.4 : 1.2 + cr() * 1.0) * (0.7 + cr() * 0.4), (0.2 * t * v.tanH) / 3.3)
     const nx = -1 + cr() * 2
     const ny = HORIZON + 0.08 + cr() * 0.26
-    const w = (2.9 * s) / (t * v.tanH)
-    const h = (1.5 * s) / (t * TANV)
-    if (ny - h < HORIZON + 0.02 || Math.hypot(nx - moonAt.x, (ny - moonAt.y) * 0.9) < 0.2 + w) continue
+    const w = (3.3 * s) / (t * v.tanH)
+    const h = (2.2 * s) / (t * TANV)
+    if (ny - h < HORIZON + 0.02 || lm && overlaps(around(nx, ny, w, h), lm.box) || Math.hypot(nx - moonAt.x, (ny - moonAt.y) * 0.9) < 0.2 + w) continue
     if (!cloudClear(nx, ny, w, h)) continue
     // Staggered, not stacked: never within 1.2 cloud widths sideways of another.
     if (placed.some(b => Math.abs(nx - (b[0] + b[2]) / 2) < 1.2 * (w + (b[2] - b[0]) / 2))) continue
@@ -758,59 +932,104 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     add(flagGeo, flagMat, [{ p: [fx, 0, FZ] }])
   }
 
-  // The castle where the path ends: cream walls, round towers with blue roofs, a keep, a gate and battlements.
-  {
+  // The landmark: built in its own units (the hill's ellipse is 24 by 21.6, H high), then scaled and set down.
+  if (lm) {
+    const H = lm.H
+    const surf = (x: number, z: number, h = H, w = 24, d = 21.6, ox = 0, oz = 0) => h * Math.sqrt(Math.max(0, 1 - ((x - ox) / w) ** 2 - ((z - oz) / d) ** 2))
     const TILE = 4
-    const fix = (g: BufferGeometry, dims: [number, number][] | null, color: string, floor = 0.72) => {
+    const fixUV = (g: BufferGeometry, dims: [number, number][] | null) => {
       const uv = g.getAttribute('uv')
       if (dims) for (let i = 0; i < uv.count; i++) {
         const [a, b] = dims[Math.floor(i / 4)] ?? dims[0]
         uv.setXY(i, (uv.getX(i) * a) / TILE, (uv.getY(i) * b) / TILE)
       }
-      bakeAO(g, floor)
-      return tint(g, color)
+      return g
     }
-    const cube = (w: number, h: number, d: number, x: number, y: number, z: number, color: string, floor?: number) =>
-      fix(new BoxGeometry(w, h, d).translate(x, y, z), [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]], color, floor)
-    const round = (r0: number, r1: number, h: number, x: number, y: number, z: number, color: string, seg = 16) => {
+    const paint1 = (g: BufferGeometry, color: string, floor = 0.78) => tint(bakeAO(g, floor), color)
+    const cube = (w: number, h: number, d: number, x: number, y: number, z: number, color: string, ry = 0, floor?: number) =>
+      paint1(fixUV(new BoxGeometry(w, h, d), [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]).rotateY(ry).translate(x, y, z), color, floor)
+    const round = (r0: number, r1: number, h: number, x: number, y: number, z: number, color: string, seg = 18) => {
       const g = new CylinderGeometry(r0, r1, h, seg).translate(x, y, z)
       const uv = g.getAttribute('uv')
       for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * (r0 * 6.28)) / TILE, (uv.getY(i) * h) / TILE)
-      return tint(bakeAO(g, 0.72), color)
+      return paint1(g, color)
     }
-    const roof = (r0: number, h: number, x: number, y: number, z: number, seg: number, rot = 0) => {
-      const g = new ConeGeometry(r0, h, seg).rotateY(rot).translate(x, y, z)
+    // A gable roof: a three-sided prism, apex up, ridge along z before the turn.
+    const gable = (w: number, h: number, len: number, x: number, y: number, z: number, ry: number) => {
+      const g = new CylinderGeometry(1, 1, 1, 3, 1).rotateX(-Math.PI / 2).scale(w / 1.732, h / 1.5, len).translate(0, (0.5 * h) / 1.5, 0)
       const uv = g.getAttribute('uv')
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, uv.getY(i) * 1.5)
-      return tint(bakeAO(g, 0.8), P.roof)
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2, uv.getY(i) * 2)
+      return paint1(g.rotateY(ry).translate(x, y, z), P.roof, 0.85)
     }
-    const parts: BufferGeometry[] = [
-      cube(26, 7, 3.2, 0, 3.5, 3.5, P.wall),
-      cube(9, 15, 7, 0, 7.5, -2.2, P.wall),
-      cube(5, 7, 5, 0, 18.5, -2.2, P.wall),
-      roof(4.6, 7.5, 0, 25.6, -2.2, 4, Math.PI / 4),
-      cube(4.2, 5.2, 0.5, 0, 2.6, 5.3, P.gate, 0.9),
-      round(2.1, 2.1, 0.5, 0, 5.2, 5.3, P.gate, 14).rotateX(Math.PI / 2),
-      cube(26.6, 0.7, 3.6, 0, 7.2, 3.5, P.trim, 0.8),
-    ]
-    for (const sx of [-1, 1]) {
-      parts.push(round(2.5, 2.7, 14, sx * 13, 7, 3.5, P.wall), round(3, 3, 0.9, sx * 13, 14.4, 3.5, P.trim), roof(3.5, 6.5, sx * 13, 18.1, 3.5, 14))
-      parts.push(round(1.9, 2.0, 11, sx * 6.2, 5.5, -2.4, P.wall, 12), roof(2.6, 5, sx * 6.2, 13.9, -2.4, 12))
+    const parts: BufferGeometry[] = []
+    const wins: BufferGeometry[] = []
+    const win = (x: number, y: number, z: number, w = 0.8, h = 1.5) => wins.push(new BoxGeometry(w, h, 0.3).translate(x, y, z).toNonIndexed())
+    // The squat round tower, with a crenellated top and a little hut on one side of it.
+    const tx = 6
+    const tz = -1
+    const ty = surf(tx, tz) - 0.6
+    parts.push(round(3.9, 4.3, 9, tx, ty + 4.5, tz, P.wall), round(4.6, 4.6, 0.9, tx, ty + 9.2, tz, P.trim))
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2
+      parts.push(cube(1.2, 1.1, 1.0, tx + Math.cos(a) * 4.2, ty + 10.2, tz + Math.sin(a) * 4.2, P.wall, -a))
     }
-    for (let x = -11.5; x <= 11.6; x += 2.3) parts.push(cube(1.2, 1.1, 1, x, 8.1, 4.9, P.wall, 0.8))
+    parts.push(cube(2.8, 2.2, 2.8, tx - 1.6, ty + 10.65, tz - 0.8, P.wall), gable(3.6, 1.7, 3.4, tx - 1.6, ty + 11.75, tz - 0.8, 0.4))
+    win(tx, ty + 6, tz + 4.15, 0.9, 1.8)
+    win(tx + 2.8, ty + 6.4, tz + 3.0, 0.8, 1.6)
+    // The gatehouse, low, with a gabled roof and a dark arched door, left of the tower.
+    const gx = -8
+    const gz = 3.5
+    const gy = surf(gx, gz) - 0.5
+    parts.push(cube(6.4, 5.4, 4.6, gx, gy + 2.7, gz, P.wall, 0.12), gable(5.4, 2.6, 7, gx, gy + 5.4, gz, Math.PI / 2 + 0.12))
+    parts.push(cube(2.4, 3.3, 0.5, gx - 0.3, gy + 1.65, gz + 2.5, P.gate, 0.12, 0.95), paint1(new CylinderGeometry(1.2, 1.2, 0.5, 14).rotateX(Math.PI / 2).translate(gx - 0.3, gy + 3.3, gz + 2.5), P.gate, 0.95))
+    win(gx + 2, gy + 3.6, gz + 2.35, 0.8, 1.2)
+    // A stepped curtain wall running down the slope from the tower, and a long low one behind.
+    const wy1 = surf(-1, 1.5) - 0.6
+    parts.push(cube(8.5, 5.4, 2.2, -1, wy1 + 2.7, 1.5, P.wall, 0.1))
+    for (let i = 0; i < 4; i++) parts.push(cube(1.2, 1, 1.1, -4.5 + i * 2.4, wy1 + 5.9, 1.5 - i * 0.24, P.wall, 0.1))
+    const wy2 = surf(-16, 5.5) - 0.5
+    parts.push(cube(8, 4.2, 2.2, -16, wy2 + 2.1, 5.5, P.wall, 0.3), cube(10, 4.6, 2.2, 3, surf(3, -9) - 0.5 + 2.3, -9, P.wall, -0.15))
+    // The keep behind, taller than the wall, with its own gabled roof set off to one side.
+    const ky = surf(-1, -6.5) - 0.5
+    parts.push(cube(7, 7, 5, -1, ky + 3.5, -6.5, P.wall, -0.1), gable(6, 3, 7.4, -1, ky + 7, -6.5, Math.PI / 2 - 0.1))
+    win(-1.4, ky + 4.4, -6.5 + 2.6, 0.9, 1.6)
+    win(1.4, ky + 4.4, -6.5 + 2.6, 0.9, 1.6)
+    if (wideMode) {
+      // The arch bridge: a deck on two arches between the fort's hill and a rocky outcrop.
+      const bz = 6
+      const by = 4.2
+      parts.push(cube(15, 0.8, 3.4, -25.5, by, bz, P.trim), cube(15, 0.9, 0.5, -25.5, by + 0.85, bz - 1.4, P.trim), cube(15, 0.9, 0.5, -25.5, by + 0.85, bz + 1.4, P.trim))
+      for (const xc of [-21.5, -29.5]) {
+        for (let i = 0; i <= 10; i++) {
+          const th = (i / 10) * Math.PI
+          parts.push(cube(0.9, 1.4, 3.2, xc + Math.cos(th) * 3.3, by - 0.4 - Math.sin(th) * 3.3, bz, P.trim, 0).rotateZ(0))
+        }
+      }
+      parts.push(cube(2.6, by, 3.4, -32.4, by / 2, bz, P.trim), cube(2.6, by, 3.4, -18.6, by / 2, bz, P.trim))
+      // The windmill, on a mound to the right: a tapering white tower, a rust cap and four sails.
+      const mx = 31
+      const mz = -4
+      const my = surf(mx, mz, 4, 8, 7.2, mx, mz) * 0 + 3.6
+      parts.push(round(1.8, 2.7, 9.5, mx, my + 4.75, mz, P.wall, 16), round(2.8, 2.8, 0.5, mx, my + 0.3, mz, P.trim, 16))
+      parts.push(paint1(new ConeGeometry(2.3, 3, 16).translate(mx, my + 11, mz), P.roof, 0.85))
+      parts.push(cube(1.1, 1.9, 0.4, mx, my + 1, mz + 2.55, P.gate, 0, 0.95))
+      win(mx, my + 6, mz + 2.05, 0.8, 1.2)
+      for (let i = 0; i < 4; i++) {
+        const a = i * (Math.PI / 2) + 0.5
+        const sail = (w: number, len: number, d: number, color: string) => paint1(new BoxGeometry(w, len, d).translate(0, len / 2 + 0.4, 0).rotateZ(a).translate(mx, my + 8.6, mz + 2.7), color, 0.95)
+        parts.push(sail(0.45, 6.4, 0.14, P.trim), sail(1.2, 4.6, 0.1, '#fff6e2'))
+      }
+    }
     const castleGeo = mergeGeometries(parts.map(g => (g.index ? g.toNonIndexed() : g))) as BufferGeometry
-    const k = 1.25
-    const cx = fx
-    const cz = FZ - 15
-    castleGeo.scale(k, k, k).translate(cx, flagBase, cz)
+    const k = lm.k
+    castleGeo.scale(k, k, k).translate(lm.cx, -1.2, lm.cz)
     add(castleGeo, castleMat, [{ p: [0, 0, 0] }])
-    // Windows: dark glass by day, warm light at night.
-    const win = (x: number, y: number, z: number, w = 0.9, h = 1.7) => new BoxGeometry(w, h, 0.25).translate(x, y, z).toNonIndexed()
-    const wins: BufferGeometry[] = [win(-2.4, 11, 1.4), win(2.4, 11, 1.4), win(0, 17.5, 0.5, 0.9, 1.6), win(-6.2, 10, -0.4 + 1.5, 0.7, 1.4), win(6.2, 10, -0.4 + 1.5, 0.7, 1.4)]
-    for (const sx of [-1, 1]) wins.push(win(sx * 13, 10.5, 3.5 + 2.55, 0.8, 1.8), win(sx * 13, 5.5, 3.5 + 2.55, 0.8, 1.6), win(sx * 8, 4, 5.2, 1.0, 1.5), win(sx * 4, 4.2, 5.2, 1.0, 1.5))
-    for (const g of wins) g.deleteAttribute('uv')
-    const winGeo = mergeGeometries(wins.map(g => { g.deleteAttribute('normal'); return g })) as BufferGeometry
-    winGeo.scale(k, k, k).translate(cx, flagBase, cz)
+    for (const g of wins) {
+      g.deleteAttribute('uv')
+      g.deleteAttribute('normal')
+    }
+    const winGeo = mergeGeometries(wins) as BufferGeometry
+    winGeo.scale(k, k, k).translate(lm.cx, -1.2, lm.cz)
     add(winGeo, windowMat, [{ p: [0, 0, 0] }])
   }
 
@@ -842,36 +1061,50 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     }
     const tr = rng(91)
     const tuftGeo = mergeGeometries([0, 1, 2, 3].map(i => blade((i / 4) * 6.28 + tr() * 0.8, 0.55 + tr() * 0.5, 0.18 + tr() * 0.16, 0.085 + tr() * 0.04))) as BufferGeometry
-    for (let tries = 0; tries < 5000 && tufts.length < 1500; tries++) {
+    for (let tries = 0; tries < 3000 && tufts.length < 650; tries++) {
       const z = 5 - Math.pow(sr(), 1.35) * 45
       const x = (sr() - 0.5) * 2 * (11 + (5 - z) * 0.5)
       if (!free(x, z, -0.5)) continue
-      const sc = 0.42 + sr() * 0.4
+      const sc = 0.6 + sr() * 0.55
       tufts.push({ p: [x, 0, z], s: [sc, sc * (0.8 + sr() * 0.5), sc], ry: sr() * 6.28, color: P.tuft[Math.floor(sr() * P.tuft.length)] })
     }
-    // A flower head: five round petals around a gold middle, tilted up, on the tuft beneath it.
+
+    // Flowers: fewer, bigger clumps near the camera. A head is a small cup of rounded petals round a gold middle; its stem is a tall blade in the tufts' mesh.
     const heads: BufferGeometry[] = []
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * 6.28
-      const g = new PlaneGeometry(0.36, 0.44, 1, 1).rotateX(-Math.PI / 2 + 0.35).translate(0, 0, -0.2).rotateY(a).toNonIndexed()
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * 6.28
+      const g = new SphereGeometry(1, 5, 3).scale(0.17, 0.07, 0.27).rotateX(0.55).translate(0, 0.07, -0.22).rotateY(a).toNonIndexed()
       flatColor(g, 1)
       heads.push(g)
     }
-    const mid = new PlaneGeometry(0.24, 0.24).rotateX(-Math.PI / 2).translate(0, 0.02, 0).toNonIndexed()
-    paintVertices(mid, () => [1, 0.8, 0.2])
+    const mid = new SphereGeometry(0.15, 6, 4).scale(1, 0.7, 1).translate(0, 0.1, 0).toNonIndexed()
+    paintVertices(mid, () => [1, 0.78, 0.18])
     heads.push(mid)
     const flowerGeo = mergeGeometries(heads.map(g => { g.deleteAttribute('uv'); return g })) as BufferGeometry
-    for (let tries = 0; tries < 1200 && flowers.length < 190; tries++) {
-      const z = 5 - Math.pow(sr(), 1.3) * 32
-      const x = (sr() - 0.5) * 2 * (10 + (5 - z) * 0.5)
-      if (!free(x, z, 0)) continue
-      const sc = 0.5 + sr() * 0.35
-      const h = 0.45 + sr() * 0.3
-      flowers.push({ p: [x, h * sc, z], s: [sc, sc, sc], ry: sr() * 6.28, color: P.flowers[Math.floor(sr() * P.flowers.length)] })
-      tufts.push({ p: [x, 0, z], s: [sc * 1.1, sc * 0.9, sc * 1.1], ry: sr() * 6.28, color: P.tuft[1] })
+    const stemGeo = blade(0.4, 1, 0.1, 0.05)
+    const stems: Item[] = []
+    const fl = rng(123)
+    for (let tries = 0, clumps = 0; tries < 200 && clumps < 22; tries++) {
+      const cz = 4 - Math.pow(fl(), 1.2) * 20
+      const cx = (fl() - 0.5) * 2 * (9 + (4 - cz) * 0.5)
+      if (!free(cx, cz, 0.4)) continue
+      clumps++
+      const hue = [Math.floor(fl() * P.flowers.length), Math.floor(fl() * P.flowers.length)]
+      const n = 4 + Math.floor(fl() * 4)
+      for (let k = 0; k < n; k++) {
+        const x = cx + (fl() - 0.5) * 1.5
+        const z = cz + (fl() - 0.5) * 1.3
+        if (!free(x, z, 0)) continue
+        const sc = 0.9 + fl() * 0.6
+        const h = (0.55 + fl() * 0.45) * sc
+        flowers.push({ p: [x, h, z], s: [sc, sc, sc], ry: fl() * 6.28, color: P.flowers[hue[k % 2]] })
+        stems.push({ p: [x, 0, z], s: [0.7, h, 0.7], ry: fl() * 6.28, color: P.tuft[3] })
+        tufts.push({ p: [x, 0, z], s: [sc, sc * 0.7, sc], ry: fl() * 6.28, color: P.tuft[1] })
+      }
     }
     add(tuftGeo, bladeMat, tufts)
-    add(flowerGeo, bladeMat, flowers)
+    add(stemGeo, bladeMat, stems)
+    add(flowerGeo, foliageMat, flowers)
   }
 
   // Bushes: three round lumps merged, in the textured grass material, here and there along the path and out in the meadow.
@@ -890,7 +1123,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
       bushes.push({ p: [x, 0, z], s: [sc * (1 + sr() * 0.4), sc, sc], ry: sr() * 6.28, color: P.bush[Math.floor(sr() * P.bush.length)] })
       shadows.push({ p: [x + 0.35 * sc, 0.035, z + 0.3 * sc], s: [3.3 * sc, 1, 3 * sc] })
     }
-    add(bushGeo, grassMat, bushes)
+    add(bushGeo, foliageMat, bushes)
   }
 
   // Loose rocks in the meadow.
@@ -908,19 +1141,32 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   add(box(), brickMat, blocks)
   if (goldBlocks.length) add(box(), goldMat, goldBlocks)
   {
-    const rg = new IcosahedronGeometry(1, 0)
-    // Lumpy, not a perfect ball: a seeded nudge per vertex (the same on every rock).
-    const rp = rg.getAttribute('position')
-    const jr = rng(55)
-    const seen = new Map<string, number>()
-    for (let i = 0; i < rp.count; i++) {
-      const key = `${rp.getX(i).toFixed(3)},${rp.getY(i).toFixed(3)},${rp.getZ(i).toFixed(3)}`
-      if (!seen.has(key)) seen.set(key, 0.82 + jr() * 0.36)
-      const k = seen.get(key) as number
-      rp.setXYZ(i, rp.getX(i) * k, rp.getY(i) * k, rp.getZ(i) * k)
+    // Rounded rocks: a lumpy, smooth-shaded ball (a low-frequency wobble of the radius, the same for every rock).
+    const lump = (g: BufferGeometry, amp: number) => {
+      g.deleteAttribute('normal')
+      g.deleteAttribute('uv')
+      const merged = mergeVertices(g)
+      const pp = merged.getAttribute('position')
+      for (let i = 0; i < pp.count; i++) {
+        const x = pp.getX(i)
+        const y = pp.getY(i)
+        const z = pp.getZ(i)
+        const k = 1 + amp * (Math.sin(x * 3.1 + 1.3) * Math.cos(z * 2.7) + 0.6 * Math.sin(y * 4.2 + z * 1.9))
+        pp.setXYZ(i, x * k, y * k, z * k)
+      }
+      merged.computeVertexNormals()
+      // Spherical UVs, so the strata run round.
+      const uv = new Float32Array(pp.count * 2)
+      for (let i = 0; i < pp.count; i++) {
+        const l = Math.hypot(pp.getX(i), pp.getY(i), pp.getZ(i)) || 1
+        uv[i * 2] = Math.atan2(pp.getZ(i), pp.getX(i)) / 6.283 + 0.5
+        uv[i * 2 + 1] = pp.getY(i) / l * 0.5 + 0.5
+      }
+      merged.setAttribute('uv', new Float32BufferAttribute(uv, 2))
+      return merged
     }
-    rg.computeVertexNormals()
-    add(rg, rockMat, stones)
+    add(lump(new IcosahedronGeometry(1, 1), 0.1), rockMat, stones)
+    if (cliffs.length) add(lump(new IcosahedronGeometry(1, 2), 0.12), rockMat, cliffs)
   }
   add(box(), woodMat, [...planks, ...rails])
   {
@@ -929,6 +1175,12 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     const uv = g.getAttribute('uv')
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i))
     add(g, woodMat, posts)
+  }
+  // The DSi's own soft shadow on the ground beneath it (the level is on its own layer, so the scene's contact shadow no longer reaches it).
+  {
+    const under = new Vector3().copy(v.origin).negate().applyAxisAngle(AX, -v.tilt).multiplyScalar(1 / SCALE)
+    const wDsi = (2 * Math.min(0.97, (1.17 * 0.9) / A) * v.tanH * v.cam.length()) / SCALE
+    shadows.push({ p: [under.x + 0.5, 0.04, under.z - 0.6], s: [wDsi * 1.6, 1, wDsi * 1.1] }, { p: [under.x + 0.4, 0.045, under.z - 0.5], s: [wDsi * 1.15, 1, wDsi * 0.8] })
   }
   // Soft blob shadows under the props.
   add(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadowMat, shadows).renderOrder = 1
@@ -947,13 +1199,14 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     const stars = new Points(sg, track(new PointsMaterial({ color: STAR, size: 2, sizeAttenuation: false, fog: false, toneMapped: false })))
     stars.frustumCulled = false
     root.add(stars)
-    const moon = new Mesh(track(new SphereGeometry(5.5, 24, 16)), track(new MeshBasicMaterial({ color: MOON, fog: false, toneMapped: false })))
+    const moon = new Mesh(track(new SphereGeometry(MOON_R, 28, 18)), track(new MeshBasicMaterial({ map: T.moon, fog: false, toneMapped: false })))
     moon.position.set(...screenAt(moonAt.x, moonAt.y, 150))
     root.add(moon)
-    const hg = track(new BufferGeometry())
-    hg.setAttribute('position', new Float32BufferAttribute(moon.position.toArray(), 3))
-    const halo = new Points(hg, track(new PointsMaterial({ map: T.mist, color: '#9fb4e8', size: 150, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.4, depthWrite: false, blending: AdditiveBlending, toneMapped: false })))
-    halo.frustumCulled = false
+    // A soft glow: a big additive disc behind the moon, turned to face the camera.
+    const halo = new Mesh(track(new PlaneGeometry(MOON_R * 6.5, MOON_R * 6.5)), track(new MeshBasicMaterial({ map: T.mist, color: '#a9bdf0', fog: false, transparent: true, opacity: 0.85, depthWrite: false, blending: AdditiveBlending, toneMapped: false })))
+    halo.position.copy(moon.position)
+    halo.rotation.x = -CAMERA_ELEVATION - v.tilt
+    halo.renderOrder = -1
     root.add(halo)
   }
 
@@ -967,7 +1220,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   const sc = new Vector3()
   const grow = clouds.map(() => 1)
   let clock = 0
-  const ripple = T.ripples.normalMap
+  const ripple = T.water.map
   const drift = (dt: number) => {
     clock += dt
     for (let i = 0; i < clouds.length; i++) {
@@ -976,7 +1229,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
       if (c.p[0] > 80) c.p[0] -= 160
       // Shrink away while crossing the device's outline or the frame's edge, grow back once clear.
       const sp = toScreen(c.p)
-      const ok = cloudClear(sp.x, sp.y, (2.9 * (c.s as number[])[0]) / (sp.t * v.tanH), (1.5 * (c.s as number[])[0]) / (sp.t * TANV))
+      const ok = cloudClear(sp.x, sp.y, (3.3 * (c.s as number[])[0]) / (sp.t * v.tanH), (2.2 * (c.s as number[])[0]) / (sp.t * TANV))
       grow[i] += ((ok ? 1 : 0) - grow[i]) * Math.min(1, dt * 3)
       const k = (c.s as number[])[0] * Math.max(grow[i], 0.001)
       m.compose(pos.set(c.p[0], c.p[1], c.p[2]), q, sc.set(k, k, k))
@@ -993,11 +1246,11 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   }
   const meshes: Mesh[] = []
   root.traverse(o => ((o as Mesh).isMesh || (o as Points).isPoints) && meshes.push(o as Mesh))
-  return { root, clouds: clouds.map(c => c.p.map(n => Math.round(n))), drift: still ? null : drift, dispose: () => {
+  return { root, landmark: lm ? [Math.round(lm.cx), Math.round(lm.k * 100) / 100] : null, clouds: clouds.map(c => c.p.map(n => Math.round(n))), drift: still ? null : drift, dispose: () => {
       // The instance buffers go with each InstancedMesh; the rest only hold tracked geometry and materials. The painted textures are cached, so they stay.
       instances.forEach(mm => mm.dispose())
       toDispose.forEach(o => o.dispose())
-    }, triangles: meshes.reduce((t, mesh) => t + ((mesh.geometry.index?.count ?? mesh.geometry.getAttribute('position').count) / 3) * ((mesh as InstancedMesh).count ?? 1), 0), draws: meshes.length }
+    }, triangles: meshes.reduce((t, mesh) => t + ((mesh.geometry.index?.count ?? mesh.geometry.getAttribute('position').count) / 3) * ((mesh as InstancedMesh).count ?? 1), 0), draws: meshes.length, perMesh: meshes.map(mesh => Math.round(((mesh.geometry.index?.count ?? mesh.geometry.getAttribute('position').count) / 3) * ((mesh as InstancedMesh).count ?? 1))) }
 }
 
 /** The 3D level behind the DSi. `still` freezes its drift (reduced motion). */
@@ -1008,6 +1261,9 @@ export default function Level3D({ still }: { still: boolean }) {
   // The scene fits the camera to the DSi after this renders, so the camera's real position
   // (height and distance) is read back, and the level is laid out again if it moved.
   const [camAt, setCamAt] = useState<[number, number] | null>(null)
+  // The canvas size in px, to the nearest 40, so the level knows where the Music button sits without rebuilding at every step.
+  const pxKey = useThree(st => `${Math.max(1, Math.round(st.size.width / 40)) * 40}x${Math.max(1, Math.round(st.size.height / 40)) * 40}`)
+  const px = useMemo(() => pxKey.split('x').map(Number) as [number, number], [pxKey])
   const view = useMemo(() => {
     const dir = new Vector3(0, Math.sin(CAMERA_ELEVATION), Math.cos(CAMERA_ELEVATION))
     const tilt = -(CAMERA_ELEVATION - GAZE)
@@ -1015,15 +1271,22 @@ export default function Level3D({ still }: { still: boolean }) {
     const fwd = new Vector3(0, -Math.sin(tilt), Math.cos(tilt))
     const origin = up.clone().multiplyScalar(-GAP).addScaledVector(dir, -PUSH)
     const cam = camAt ? new Vector3(0, camAt[0], camAt[1]) : dir.clone().multiplyScalar(8)
+    const camWorld = cam.clone()
     const rel = cam.sub(origin)
     const v: View = {
       camY: rel.dot(up) / SCALE,
       camZ: rel.dot(fwd) / SCALE,
       tanH: Math.tan((30 * Math.PI) / 360) * aspect,
       wide: Math.max(0, Math.min(1, (aspect - 0.9) / 0.5)),
+      origin,
+      tilt,
+      cam: camWorld,
+      elev: 0.95,
+      w: px[0],
+      h: px[1],
     }
     return { tilt, origin, v }
-  }, [aspect, camAt])
+  }, [aspect, camAt, px])
   // The site's theme is the `dark` class on <html>; follow it live.
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
   useEffect(() => {
@@ -1046,7 +1309,7 @@ export default function Level3D({ still }: { still: boolean }) {
     camera.layers.enable(1)
     const w = window as unknown as { __dsiLab?: Record<string, unknown> }
     const lab = (w.__dsiLab ??= {})
-    lab.levelStats = () => ({ draws: level.draws, triangles: level.triangles, clouds: level.clouds })
+    lab.levelStats = () => ({ draws: level.draws, triangles: level.triangles, clouds: level.clouds, landmark: level.landmark, perMesh: level.perMesh })
     // Lab-only debug: where the ray through a screen point (NDC) meets the level's ground, in the level's own units.
     lab.groundAt = (nx: number, ny: number) => {
       level.root.updateWorldMatrix(true, false)
