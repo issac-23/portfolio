@@ -191,11 +191,11 @@ test('the case colour swatches: pick one, it is pressed, the shell changes, and 
   await expect(blue).toHaveAttribute('aria-pressed', 'true')
   await expect(black).toHaveAttribute('aria-pressed', 'false')
   const shell = () => page.evaluate(() => (window as unknown as { __dsiLab: { caseColor?: () => string } }).__dsiLab.caseColor?.())
-  await expect.poll(shell).not.toBe('model')
+  await expect.poll(shell, { timeout: 30_000 }).toBe('1f55c4')
   await page.reload()
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
   await expect(page.getByRole('button', { name: 'Case colour: blue' })).toHaveAttribute('aria-pressed', 'true')
-  await expect.poll(shell).not.toBe('model')
+  await expect.poll(shell, { timeout: 30_000 }).toBe('1f55c4')
 })
 
 test('after the lab remounts (client navigation away and back), every target still sits on its button', async ({ page }) => {
