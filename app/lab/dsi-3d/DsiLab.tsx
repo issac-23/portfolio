@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createChiptune, type Chiptune } from '@/components/dsi/lab/chiptune'
 import { createSfx, type Cue } from '@/components/dsi/lab/sfx'
-import { setTheme } from '@/components/dsi/prefs'
+import { CASES, CASE_STORE, type CaseKey } from './caseColors'
 import PowerHint from './PowerHint'
 
 // three, the model and the whole DSi UI load only in the browser, and only on this route.
@@ -33,6 +33,9 @@ const hasWebGL = () => {
   }
 }
 
+// The lab always opens at night, whatever the site's theme is (it never touches the site's saved theme). The day look and its
+// button are kept, hidden, in case the owner wants them back: set this to true to show the button.
+const SHOW_THEME_BUTTON = false
 const MUTE_KEY = 'dsi-lab-muted'
 // After a back/forward restore, how long the first gesture waits before the loop
 // starts: long enough for a tap's click (and a POWER press) to land first.
@@ -48,16 +51,26 @@ const readMuted = () => {
 export default function DsiLab() {
   const [lit, setLit] = useState(false)
   const [muted, setMuted] = useState(false)
-  // Whether the site is in its night theme: the `dark` class on <html>, which the site's own theme helper flips and Level3D follows.
-  const [night, setNight] = useState(false)
+  // The lab's own look, night by default; the hidden day/night button flips it, and nothing here touches the site's theme.
+  const [night, setNight] = useState(true)
+  // The case colour, remembered between visits; read after hydration so the first render matches the server's.
+  const [caseKey, setCaseKey] = useState<CaseKey>('black')
   useEffect(() => {
-    const el = document.documentElement
-    const read = () => setNight(el.classList.contains('dark'))
-    read()
-    const mo = new MutationObserver(read)
-    mo.observe(el, { attributes: true, attributeFilter: ['class'] })
-    return () => mo.disconnect()
+    try {
+      const k = localStorage.getItem(CASE_STORE)
+      if (CASES.some(c => c.key === k)) setCaseKey(k as CaseKey)
+    } catch {
+      // Storage blocked: the colour just is not remembered.
+    }
   }, [])
+  const pickCase = (k: CaseKey) => {
+    setCaseKey(k)
+    try {
+      localStorage.setItem(CASE_STORE, k)
+    } catch {
+      // Private mode: the choice still applies to this visit.
+    }
+  }
   // The "Press POWER" pointer is for a visitor who has not turned the console on
   // yet: it waits for the lid to be up, and once they have, it stays gone for
   // the rest of the visit, however often they switch off and on.
@@ -221,8 +234,9 @@ export default function DsiLab() {
 
   return (
     <main
-      className="dsi-lab relative h-[100svh] w-full overflow-hidden dark:[background:#0d1830!important]"
-      style={{ background: 'linear-gradient(180deg, #a9cbee 0%, #bad6f2 35%, #cbe1f4 65%, #dcebf4 100%)' }}
+      data-look={night ? 'night' : 'day'}
+      className="dsi-lab relative h-[100svh] w-full overflow-hidden"
+      style={{ background: night ? '#0d1830' : 'linear-gradient(180deg, #a9cbee 0%, #bad6f2 35%, #cbe1f4 65%, #dcebf4 100%)' }}
     >
       {webgl === false ? (
         <div className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-[#0e4155]">
@@ -235,7 +249,7 @@ export default function DsiLab() {
           </p>
         </div>
       ) : webgl ? (
-        <DsiScene onPress={press} register={register} onLit={setLit} lit={lit} onCue={cue} onOpened={onOpened} registerSkip={registerSkip} />
+        <DsiScene night={night} prebuild={SHOW_THEME_BUTTON} caseKey={caseKey} onPress={press} register={register} onLit={setLit} lit={lit} onCue={cue} onOpened={onOpened} registerSkip={registerSkip} />
       ) : null}
 
       {webgl !== false && (
@@ -265,22 +279,38 @@ export default function DsiLab() {
           )}
 
           <div className="absolute right-3 top-3 z-50 flex gap-2">
-            <button
-              type="button"
-              onClick={() => setTheme(night ? 'light' : 'dark')}
-              aria-label={night ? 'Switch to day' : 'Switch to night'}
-              data-testid="theme-toggle"
-              className="rounded-full bg-[#0e4155]/85 px-3 py-1.5 text-xs text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0e4155]"
-            >
-              <svg aria-hidden="true" viewBox="0 0 16 16" className="mr-1 inline-block h-3 w-3 align-[-1px]" fill="currentColor">
-                {night ? (
-                  <path d="M8 3.2a1 1 0 0 1-1-1V1a1 1 0 1 1 2 0v1.2a1 1 0 0 1-1 1Zm0 9.6a1 1 0 0 1 1 1V15a1 1 0 1 1-2 0v-1.2a1 1 0 0 1 1-1ZM3.2 8a1 1 0 0 1-1 1H1a1 1 0 1 1 0-2h1.2a1 1 0 0 1 1 1Zm9.6 0a1 1 0 0 1 1-1H15a1 1 0 1 1 0 2h-1.2a1 1 0 0 1-1-1ZM8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" />
-                ) : (
-                  <path d="M6.2 1.3A6.8 6.8 0 1 0 14.7 9.8 5.4 5.4 0 0 1 6.2 1.3Z" />
-                )}
-              </svg>
-              {night ? 'Day' : 'Night'}
-            </button>
+            {SHOW_THEME_BUTTON && (
+              <button
+                type="button"
+                onClick={() => setNight(n => !n)}
+                aria-label={night ? 'Switch to day' : 'Switch to night'}
+                data-testid="theme-toggle"
+                className="rounded-full bg-[#0e4155]/85 px-3 py-1.5 text-xs text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0e4155]"
+              >
+                <svg aria-hidden="true" viewBox="0 0 16 16" className="mr-1 inline-block h-3 w-3 align-[-1px]" fill="currentColor">
+                  {night ? (
+                    <path d="M8 3.2a1 1 0 0 1-1-1V1a1 1 0 1 1 2 0v1.2a1 1 0 0 1-1 1Zm0 9.6a1 1 0 0 1 1 1V15a1 1 0 1 1-2 0v-1.2a1 1 0 0 1 1-1ZM3.2 8a1 1 0 0 1-1 1H1a1 1 0 1 1 0-2h1.2a1 1 0 0 1 1 1Zm9.6 0a1 1 0 0 1 1-1H15a1 1 0 1 1 0 2h-1.2a1 1 0 0 1-1-1ZM8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" />
+                  ) : (
+                    <path d="M6.2 1.3A6.8 6.8 0 1 0 14.7 9.8 5.4 5.4 0 0 1 6.2 1.3Z" />
+                  )}
+                </svg>
+                {night ? 'Day' : 'Night'}
+              </button>
+            )}
+            <div role="group" aria-label="Case colour" className="flex items-center gap-1.5 rounded-full bg-[#0e4155]/85 px-2.5 py-1.5">
+              {CASES.map(c => (
+                <button
+                  key={c.key}
+                  type="button"
+                  onClick={() => pickCase(c.key)}
+                  aria-label={`Case colour: ${c.label}`}
+                  aria-pressed={caseKey === c.key}
+                  data-testid={`case-${c.key}`}
+                  className={`h-4 w-4 rounded-full border border-white/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${caseKey === c.key ? 'ring-2 ring-white ring-offset-1 ring-offset-[#0e4155]' : ''}`}
+                  style={{ background: c.swatch }}
+                />
+              ))}
+            </div>
             <button
               type="button"
               onClick={toggleMute}
@@ -294,8 +324,8 @@ export default function DsiLab() {
         </>
       )}
 
-      <p className="pointer-events-none absolute inset-x-0 bottom-2 px-4 text-center text-[10px] leading-snug text-[#0e4155] dark:text-[#c3ccd2]">
-        <span className="pointer-events-auto rounded bg-[#f1f9ff]/85 dark:bg-[#0b1426]/85 px-1.5 py-0.5 [box-decoration-break:clone]">
+      <p className={`pointer-events-none absolute inset-x-0 bottom-2 px-4 text-center text-[10px] leading-snug ${night ? 'text-[#c3ccd2]' : 'text-[#0e4155]'}`}>
+        <span className={`pointer-events-auto rounded px-1.5 py-0.5 [box-decoration-break:clone] ${night ? 'bg-[#0b1426]/85' : 'bg-[#f1f9ff]/85'}`}>
           This work is based on &quot;DSi&quot; (<a href={CREDIT.model}>{CREDIT.model}</a>) by Cleanman00 (
           <a href={CREDIT.author}>{CREDIT.author}</a>) licensed under CC-BY-4.0 (
           <a href={CREDIT.license}>{CREDIT.license}</a>)

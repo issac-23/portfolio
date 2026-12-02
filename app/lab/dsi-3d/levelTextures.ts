@@ -617,13 +617,13 @@ function soft(rgb: string, inner: number, size = 128) {
   return tex(c, true, false)
 }
 
-/** The DSi's shadow: a firm core that fades out over its last third, so it reads at a glance. */
+/** The DSi's shadow: a firm, flat toon oval with only a thin soft rim. */
 function shadowPlateau() {
   const size = 128
   const { c, x } = makeCanvas(size)
   const g = x.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
   g.addColorStop(0, 'rgba(255,255,255,1)')
-  g.addColorStop(0.55, 'rgba(255,255,255,0.92)')
+  g.addColorStop(0.78, 'rgba(255,255,255,0.95)')
   g.addColorStop(1, 'rgba(255,255,255,0)')
   x.fillStyle = g
   x.fillRect(0, 0, size, size)

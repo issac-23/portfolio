@@ -382,8 +382,8 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   // The shut and spinning DSi in the intro, as one box (wide: a broad low box; tall: nearly the width of the screen).
   const introRect: Rect = [-lerpW(0.87, 0.6), -lerpW(0.32, 0.72), lerpW(0.87, 0.6), lerpW(0.34, 0.62)]
   const openRects = deviceRects(0.05 / A, 0.05)
-  // The day/night and Music buttons, top right: about 188 by 52 px of the corner.
-  const buttonBox: Rect = [1 - 188 / (v.w / 2), 1 - 52 / (v.h / 2), 1, 1]
+  // The case-colour swatches and the Music button, top right: about 232 by 56 px of the corner.
+  const buttonBox: Rect = [1 - 232 / (v.w / 2), 1 - 56 / (v.h / 2), 1, 1]
   const boxFor = (proj: (p: [number, number, number]) => { x: number; y: number; t: number }, p: [number, number, number], hw: number, up: number, down: number): Rect => {
     const c = proj(p)
     return [c.x - hw / (c.t * v.tanH), c.y - down / (c.t * TANV), c.x + hw / (c.t * v.tanH), c.y + up / (c.t * TANV)]
@@ -714,7 +714,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     return [0, 0.25, 0.5, 0.75, 1].map(t => {
       const f = makeProj(new Vector3().lerpVectors(v.icam, v.cam, t), INTRO_ELEV + (v.elev - INTRO_ELEV) * t)
       const yb = introB * (1 - t) + -halfY * t
-      return [f, [-hw, yb - 0.32, hw, yb + 0.03] as Rect] as const
+      return [f, [-hw * 0.8, yb - 0.2, hw * 0.8, yb + 0.03] as Rect] as const
     })
   })()
   const inShadowZone = (x: number, z: number) => shadowZones.some(([f, rect]) => { const q = f([x, 0, z]); return q.x > rect[0] && q.x < rect[2] && q.y > rect[1] && q.y < rect[3] })
@@ -1239,7 +1239,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   // The DSi's own soft shadow. The ground straight below a hovering DSi is off the bottom of the frame, so the shadow is not
   // placed there: each frame it is set on the ground just below the device as it appears on screen (the device's lower edge
   // moves as the camera rises), a dark, soft oval about as wide as the device.
-  const dsiShadowMat = track(new MeshBasicMaterial({ map: T.dsiShadow, transparent: true, opacity: dark ? 0.68 : 0.9, depthWrite: false, toneMapped: false, color: dark ? '#050c1a' : '#030806', polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }))
+  const dsiShadowMat = track(new MeshBasicMaterial({ map: T.dsiShadow, transparent: true, opacity: dark ? 0.5 : 0.6, depthWrite: false, toneMapped: false, color: dark ? '#050c1a' : '#030806', polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }))
   dsiShadowMat.forceSinglePass = true
   const dsiShadow = new Mesh(track(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), dsiShadowMat)
   dsiShadow.frustumCulled = false
@@ -1267,18 +1267,17 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
     const e = Math.asin(Math.max(-1, Math.min(1, -sFwd.y)))
     const t = smooth((e - INTRO_ELEV) / (v.elev - INTRO_ELEV))
     const yb = lerpW(-0.15, -0.36) * (1 - t) + -halfY * t
-    // Open, the device fills the frame, so the oval is set higher and wider: it shows round the device's lower sides.
-    const tall = v.wide < 0.5
-    const yc = yb - 0.03 + (tall ? 0.06 : 0.4) * t
-    const hh = tall ? 0.09 + 0.07 * t : 0.15 + 0.38 * t
-    const hw = Math.min(0.99, halfX * (1.1 + 0.4 * t))
+    // A small, tight oval just under the device's lower edge.
+    const yc = yb - 0.015
+    const hh = 0.055
+    const hw = Math.min(0.62, halfX * 0.72)
     if (!hitGround(cam, 0, yc + hh, sA) || !hitGround(cam, 0, yc - hh, sB) || !hitGround(cam, hw, yc, sC)) {
       dsiShadow.visible = false
       return
     }
     dsiShadow.visible = true
     dsiShadow.position.set(0, 0.07, (sA.z + sB.z) / 2)
-    dsiShadow.scale.set(Math.abs(sC.x) * 2.2, 1, Math.abs(sA.z - sB.z) * (tall ? 1.2 : 1.7))
+    dsiShadow.scale.set(Math.abs(sC.x) * 2.05, 1, Math.abs(sA.z - sB.z) * 1.6)
   }
   // Soft blob shadows under the props.
   add(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadowMat, shadows).renderOrder = 1
@@ -1354,7 +1353,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
 type Level = ReturnType<typeof build>
 
 /** The 3D level behind the DSi. `still` freezes its drift (reduced motion). */
-export default function Level3D({ still }: { still: boolean }) {
+export default function Level3D({ still, night: dark, prebuild }: { still: boolean; night: boolean; prebuild: boolean }) {
   const { scene, camera } = useThree()
   // Rounded, so dragging a window edge does not rebuild the level at every step.
   const aspect = useThree(st => Math.round((st.size.width / Math.max(1, st.size.height)) * 20) / 20)
@@ -1393,16 +1392,6 @@ export default function Level3D({ still }: { still: boolean }) {
     }
     return { tilt, origin, v }
   }, [aspect, camAt, introAt, px])
-  // The site's theme is the `dark` class on <html>; follow it live.
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
-  useEffect(() => {
-    const el = document.documentElement
-    const read = () => setDark(el.classList.contains('dark'))
-    read()
-    const mo = new MutationObserver(read)
-    mo.observe(el, { attributes: true, attributeFilter: ['class'] })
-    return () => mo.disconnect()
-  }, [])
   // Nothing is built until the camera's poses are known (the first frame), so the page does not pay for a throw-away first build.
   // Each look (day, night) is built once per layout and kept, so switching theme only swaps which one is shown; the other
   // one is built a moment after the first, while nothing is happening.
@@ -1413,14 +1402,14 @@ export default function Level3D({ still }: { still: boolean }) {
     return (store[k] ??= build(store.still, store.v, dark, store.tilt))
   }, [store, dark])
   useEffect(() => {
-    if (!store) return
+    if (!store || !prebuild) return
     const other = dark ? 'day' : 'night'
     if (store[other]) return
     const id = window.setTimeout(() => {
       store[other] ??= build(store.still, store.v, !dark, store.tilt)
     }, 1500)
     return () => window.clearTimeout(id)
-  }, [store, dark])
+  }, [store, dark, prebuild])
   // The sky is the scene's background; the fog fades the far ground into it.
   useEffect(() => {
     const sky = skyTexture(dark)
@@ -1440,7 +1429,7 @@ export default function Level3D({ still }: { still: boolean }) {
     if (!level) return
     const w = window as unknown as { __dsiLab?: Record<string, unknown> }
     const lab = (w.__dsiLab ??= {})
-    lab.levelStats = () => ({ looks: [!!store?.day, !!store?.night], draws: level.draws, triangles: level.triangles, clouds: level.clouds, landmark: level.landmark, shadow: level.dsiShadowState(), cloudTops: level.cloudTops, perMesh: level.perMesh })
+    lab.levelStats = () => ({ look: dark ? 'night' : 'day', looks: [!!store?.day, !!store?.night], draws: level.draws, triangles: level.triangles, clouds: level.clouds, landmark: level.landmark, shadow: level.dsiShadowState(), cloudTops: level.cloudTops, perMesh: level.perMesh })
     // Lab-only debug: where the ray through a screen point (NDC) meets the level's ground, in the level's own units.
     lab.groundAt = (nx: number, ny: number) => {
       level.root.updateWorldMatrix(true, false)
@@ -1451,7 +1440,7 @@ export default function Level3D({ still }: { still: boolean }) {
       const hit = rc.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), 0), new Vector3())
       return hit ? [hit.x, hit.z].map(n => Math.round(n * 10) / 10) : null
     }
-  }, [camera, level, store])
+  }, [camera, level, store, dark])
   useEffect(
     () => () => {
       store?.day?.dispose()

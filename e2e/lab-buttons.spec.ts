@@ -137,39 +137,65 @@ test('no two button targets overlap, and none swallows the X or Y button', async
   expect(gaps.length).toBeGreaterThan(0)
   for (const g of gaps) expect(g.gap, g.a + ' / ' + g.b).toBeGreaterThan(0)
 
-  // The day/night and Music buttons share the top-right corner: they must not overlap each other, or any model button.
-  const theme = await page.getByTestId('theme-toggle').boundingBox()
+  // The case-colour swatches and the Music button share the top-right corner: they must not overlap each other, or any model button.
+  const swatches = await page.getByRole('group', { name: 'Case colour' }).boundingBox()
   const music = await page.getByRole('button', { name: /^(Mute|Unmute) music$/ }).boundingBox()
-  expect(theme).not.toBeNull()
+  expect(swatches).not.toBeNull()
   expect(music).not.toBeNull()
-  expect(theme!.x + theme!.width, 'day/night button ends before the music button').toBeLessThanOrEqual(music!.x)
-  expect(Math.abs(theme!.height - music!.height), 'same height').toBeLessThan(1)
+  expect(swatches!.x + swatches!.width, 'swatches end before the music button').toBeLessThanOrEqual(music!.x)
   for (const kind of ['a', 'b', 'dpad'] as const) {
     const at = await page.evaluate(k => (window as unknown as { __dsiLab: Lab }).__dsiLab.buttonPoint!(k), kind)
     expect(at).not.toBeNull()
-    for (const box of [theme!, music!]) {
+    for (const box of [swatches!, music!]) {
       const inside = at!.x >= box.x && at!.x <= box.x + box.width && at!.y >= box.y && at!.y <= box.y + box.height
-      expect(inside, `${kind} button sits under a top-right button`).toBe(false)
+      expect(inside, `${kind} button sits under a top-right control`).toBe(false)
     }
   }
 })
 
-test('the day/night button flips the site theme, its own label, and works from the keyboard', async ({ page }) => {
+// The day look and its button are kept but hidden (SHOW_THEME_BUTTON in DsiLab.tsx); this runs only when the button is shown.
+test('the day/night button flips the lab look, its own label, and works from the keyboard', async ({ page }) => {
   await openLab(page)
-  const html = page.locator('html')
   const toggle = page.getByTestId('theme-toggle')
-  const dark0 = await html.evaluate(el => el.classList.contains('dark'))
-  // The label names what a press switches to.
-  await expect(toggle).toHaveText(dark0 ? 'Day' : 'Night')
-  await expect(toggle).toHaveAttribute('aria-label', dark0 ? 'Switch to day' : 'Switch to night')
+  test.skip((await toggle.count()) === 0, 'the day/night button is hidden (SHOW_THEME_BUTTON is false)')
+  const look = () => page.locator('main.dsi-lab').getAttribute('data-look')
+  expect(await look()).toBe('night')
+  await expect(toggle).toHaveText('Day')
   await toggle.click()
-  await expect.poll(() => html.evaluate(el => el.classList.contains('dark'))).toBe(!dark0)
-  await expect(toggle).toHaveText(dark0 ? 'Night' : 'Day')
-  // And back, by keyboard.
+  await expect.poll(look).toBe('day')
+  await expect(toggle).toHaveText('Night')
   await toggle.focus()
   await page.keyboard.press('Enter')
-  await expect.poll(() => html.evaluate(el => el.classList.contains('dark'))).toBe(dark0)
-  await expect(toggle).toHaveText(dark0 ? 'Day' : 'Night')
+  await expect.poll(look).toBe('night')
+})
+
+test('the lab renders night even while the site is in light mode, and leaves the site theme alone', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('theme', 'light'))
+  await page.emulateMedia({ colorScheme: 'light' })
+  await openLab(page)
+  await expect(page.locator('html')).not.toHaveClass(/dark/)
+  await expect(page.locator('main.dsi-lab')).toHaveAttribute('data-look', 'night')
+  await expect(page.locator('main.dsi-lab')).toHaveCSS('background-color', 'rgb(13, 24, 48)')
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __dsiLab: { levelStats?: () => { look: string } } }).__dsiLab.levelStats?.().look), { timeout: 60_000 }).toBe('night')
+  expect(await page.evaluate(() => localStorage.getItem('theme'))).toBe('light')
+})
+
+test('the case colour swatches: pick one, it is pressed, the shell changes, and it is remembered across a reload', async ({ page }) => {
+  await openLab(page)
+  const blue = page.getByRole('button', { name: 'Case colour: blue' })
+  const black = page.getByRole('button', { name: 'Case colour: black' })
+  await expect(black).toHaveAttribute('aria-pressed', 'true')
+  await expect(blue).toHaveAttribute('aria-pressed', 'false')
+  await blue.focus()
+  await page.keyboard.press('Enter')
+  await expect(blue).toHaveAttribute('aria-pressed', 'true')
+  await expect(black).toHaveAttribute('aria-pressed', 'false')
+  const shell = () => page.evaluate(() => (window as unknown as { __dsiLab: { caseColor?: () => string } }).__dsiLab.caseColor?.())
+  await expect.poll(shell).not.toBe('model')
+  await page.reload()
+  await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
+  await expect(page.getByRole('button', { name: 'Case colour: blue' })).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(shell).not.toBe('model')
 })
 
 test('after the lab remounts (client navigation away and back), every target still sits on its button', async ({ page }) => {
