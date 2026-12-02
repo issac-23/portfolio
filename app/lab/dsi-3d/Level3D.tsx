@@ -375,8 +375,8 @@ function build(still: boolean, v: View, dark: boolean, tilt: number) {
   // The shut and spinning DSi in the intro, as one box (wide: a broad low box; tall: nearly the width of the screen).
   const introRect: Rect = [-lerpW(0.87, 0.6), -lerpW(0.32, 0.72), lerpW(0.87, 0.6), lerpW(0.34, 0.62)]
   const openRects = deviceRects(0.05 / A, 0.05)
-  // The Music button, top right: about 98 by 52 px of the corner.
-  const buttonBox: Rect = [1 - 98 / (v.w / 2), 1 - 52 / (v.h / 2), 1, 1]
+  // The day/night and Music buttons, top right: about 188 by 52 px of the corner.
+  const buttonBox: Rect = [1 - 188 / (v.w / 2), 1 - 52 / (v.h / 2), 1, 1]
   const boxFor = (proj: (p: [number, number, number]) => { x: number; y: number; t: number }, p: [number, number, number], hw: number, up: number, down: number): Rect => {
     const c = proj(p)
     return [c.x - hw / (c.t * v.tanH), c.y - down / (c.t * TANV), c.x + hw / (c.t * v.tanH), c.y + up / (c.t * TANV)]
@@ -1313,7 +1313,8 @@ export default function Level3D({ still }: { still: boolean }) {
     mo.observe(el, { attributes: true, attributeFilter: ['class'] })
     return () => mo.disconnect()
   }, [])
-  const level = useMemo(() => build(still, view.v, dark, view.tilt), [still, view, dark])
+  // Nothing is built until the camera's poses are known (the first frame), so the page does not pay for a throw-away first build.
+  const level = useMemo(() => (camAt ? build(still, view.v, dark, view.tilt) : null), [still, view, dark, camAt])
   // The sky is the scene's background; the fog fades the far ground into it.
   useEffect(() => {
     const sky = skyTexture(dark)
@@ -1323,6 +1324,14 @@ export default function Level3D({ still }: { still: boolean }) {
     scene.fog = new Fog((dark ? NIGHT : DAY).skyHorizon, 16, 135)
     // The level sits on layer 1: the camera draws it, the contact shadow pass does not.
     camera.layers.enable(1)
+    return () => {
+      scene.background = prevBg
+      scene.fog = prevFog
+      sky.dispose()
+    }
+  }, [scene, camera, dark])
+  useEffect(() => {
+    if (!level) return
     const w = window as unknown as { __dsiLab?: Record<string, unknown> }
     const lab = (w.__dsiLab ??= {})
     lab.levelStats = () => ({ draws: level.draws, triangles: level.triangles, clouds: level.clouds, landmark: level.landmark, cloudTops: level.cloudTops, perMesh: level.perMesh })
@@ -1336,13 +1345,8 @@ export default function Level3D({ still }: { still: boolean }) {
       const hit = rc.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), 0), new Vector3())
       return hit ? [hit.x, hit.z].map(n => Math.round(n * 10) / 10) : null
     }
-    return () => {
-      scene.background = prevBg
-      scene.fog = prevFog
-      sky.dispose()
-    }
-  }, [scene, camera, level, dark])
-  useEffect(() => () => level.dispose(), [level])
+  }, [camera, level])
+  useEffect(() => () => level?.dispose(), [level])
 
   useFrame((_, dt) => {
     // The resting pose DsiScene fits, not the camera's position mid-way through the opening rise.
@@ -1350,12 +1354,12 @@ export default function Level3D({ still }: { still: boolean }) {
     if (!camAt || Math.abs(y - camAt[0]) > 0.05 || Math.abs(z - camAt[1]) > 0.05) setCamAt([Math.round(y * 100) / 100, Math.round(z * 100) / 100])
     const intro = camera.userData.intro as { y: number; z: number } | undefined
     if (intro && (!introAt || Math.abs(intro.y - introAt[0]) > 0.05 || Math.abs(intro.z - introAt[1]) > 0.05)) setIntroAt([Math.round(intro.y * 100) / 100, Math.round(intro.z * 100) / 100])
-    level.drift?.(Math.min(dt, 0.1))
+    level?.drift?.(Math.min(dt, 0.1))
   })
 
   return (
     <group position={view.origin} rotation={[view.tilt, 0, 0]} scale={SCALE}>
-      <primitive object={level.root} />
+      {level && <primitive object={level.root} />}
       {/* A cool light from behind keeps the black DSi's edges against the night. */}
       {dark && <directionalLight position={[0, 4, -8]} intensity={1.6} color="#7aa4ee" />}
     </group>
