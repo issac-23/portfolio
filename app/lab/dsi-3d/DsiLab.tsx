@@ -244,6 +244,8 @@ export default function DsiLab() {
       className="dsi-lab relative h-[100svh] w-full overflow-hidden"
       style={{ background: night ? '#0d1830' : 'linear-gradient(180deg, #a9cbee 0%, #bad6f2 35%, #cbe1f4 65%, #dcebf4 100%)' }}
     >
+      {/* Started from the HTML, so the model downloads alongside the scene's code instead of after it (three's loader picks this response up). Low priority, so on a slow line it does not hold up that code. */}
+      <link rel="preload" href="/models/dsi.glb" as="fetch" crossOrigin="anonymous" fetchPriority="low" />
       {webgl === false ? (
         <div className={`absolute inset-0 grid place-items-center px-6 text-center text-sm ${night ? 'text-[#c3ccd2]' : 'text-[#0e4155]'}`}>
           <p>
