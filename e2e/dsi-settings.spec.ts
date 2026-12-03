@@ -17,6 +17,14 @@ const stored = (page: Page, key: string) => page.evaluate(k => localStorage.getI
 const LIGHT_BLUE = '#58c8e9'
 const MATTE_BLACK = '#2f3337'
 
+test('the home page Settings has three rows and no Credits @desktop-only', async ({ page }) => {
+  await mockSpotifyQuiet(page)
+  await openApp(page, 'System Settings')
+  const list = page.getByRole('list', { name: 'Settings' })
+  await expect(list.locator('[data-idx]')).toHaveCount(3)
+  await expect(list.getByText('Credits')).toHaveCount(0)
+})
+
 test('Theme cycles Auto, Light Blue, Matte Black and back, and sticks across visits @desktop-only', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' })
   await openApp(page, 'System Settings')

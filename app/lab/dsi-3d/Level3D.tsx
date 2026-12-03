@@ -1195,7 +1195,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number, lite = fals
       const cz = 3 - Math.pow(fl(), 1.2) * 18
       const cx = (fl() - 0.5) * 2 * (9 + (3 - cz) * 0.5)
       if (!free(cx, cz, 0.4) || spots.some(([sx, sz]) => Math.hypot(sx - cx, sz - cz) < 5.5)) continue
-      // Nothing on the strip along the bottom of the frame, in either pose: that is where the credit line sits.
+      // Nothing on the strip along the bottom of the frame, in either pose: that margin is kept clear.
       if ([toScreen, toOpen].some(f => f([cx, 0, cz]).y < -0.82)) continue
       spots.push([cx, cz])
       clumps++

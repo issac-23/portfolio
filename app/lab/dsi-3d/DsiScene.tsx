@@ -31,11 +31,19 @@ import {
   Vector3,
 } from 'three'
 import DsiMenu from '@/components/dsi/DsiMenu'
+import { CreditContext } from '@/components/dsi/SettingsApp'
 import type { DeviceProps } from '@/components/dsi/Device'
 import { INITIAL } from '@/components/dsi/console'
 import { getMotion } from '@/components/dsi/prefs'
 import Level3D, { softwareGL } from './Level3D'
 import { CASES, type CaseKey } from './caseColors'
+
+// CC-BY-4.0 attribution for the model, shown under System Settings > Credits.
+const CREDIT = {
+  model: 'https://sketchfab.com/3d-models/dsi-2d03bc1178a54658872030e22ac77c35',
+  author: 'https://sketchfab.com/Cleanman00',
+  license: 'http://creativecommons.org/licenses/by/4.0/',
+}
 
 // The opening: the closed DSi starts with its back to the viewer, rests there a
 // moment, spins half a turn round to face them, and the lid lifts as the spin
@@ -57,7 +65,7 @@ const INTRO_YAW = Math.PI
 // Shut, the DSi is drawn this much smaller so its turning fits a narrow window too.
 const CLOSED_SCALE = 0.85
 // Where the camera sits, as an angle above the table, and how much of the view
-// the open model may fill (NDC, 1 is the edge). The bottom edge leaves room for the credit line.
+// the open model may fill (NDC, 1 is the edge). The bottom edge leaves a margin below the model.
 const CAMERA_ELEVATION = 0.95
 // While the DSi is shut and spinning the camera sits lower, at this angle, and rises to CAMERA_ELEVATION as it turns round.
 const INTRO_ELEVATION = 0.7
@@ -900,7 +908,9 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
         />
       </Canvas>
       {/* The home page's menu, drawn through the shell above. Nothing of its own to show here. */}
-      <DsiMenu initial={OFF_AT_START} shell={shell} />
+      <CreditContext.Provider value={CREDIT}>
+        <DsiMenu initial={OFF_AT_START} shell={shell} />
+      </CreditContext.Provider>
     </div>
   )
 }

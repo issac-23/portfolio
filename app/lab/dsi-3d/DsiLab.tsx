@@ -14,12 +14,6 @@ const DsiScene = dynamic(() => import('./DsiScene'), {
   loading: () => <p className="absolute inset-0 grid place-items-center text-sm text-[#c3ccd2]">Loading the DSi...</p>,
 })
 
-const CREDIT = {
-  model: 'https://sketchfab.com/3d-models/dsi-2d03bc1178a54658872030e22ac77c35',
-  author: 'https://sketchfab.com/Cleanman00',
-  license: 'http://creativecommons.org/licenses/by/4.0/',
-}
-
 // Without WebGL the scene can only show its loading line or a blank canvas.
 const hasWebGL = () => {
   try {
@@ -266,7 +260,7 @@ export default function DsiLab() {
 
           {opened && !lit && !everLit && <PowerHint />}
 
-          {/* What the model's own buttons do, once there is a lit console to drive. In the mute button's colours, under the mute button: clear of the screen-reader power button's focus box, the screens and the credit line, and it takes no taps. */}
+          {/* What the model's own buttons do, once there is a lit console to drive. In the mute button's colours, under the mute button: clear of the screen-reader power button's focus box and the screens, and it takes no taps. */}
           {lit && (
             <p
               data-testid="button-hint"
@@ -323,14 +317,6 @@ export default function DsiLab() {
           </div>
         </>
       )}
-
-      <p className={`pointer-events-none absolute inset-x-0 bottom-2 px-4 text-center text-[10px] leading-snug ${night ? 'text-[#c3ccd2]' : 'text-[#0e4155]'}`}>
-        <span className={`pointer-events-auto rounded px-1.5 py-0.5 [box-decoration-break:clone] ${night ? 'bg-[#0b1426]/85' : 'bg-[#f1f9ff]/85'}`}>
-          This work is based on &quot;DSi&quot; (<a href={CREDIT.model}>{CREDIT.model}</a>) by Cleanman00 (
-          <a href={CREDIT.author}>{CREDIT.author}</a>) licensed under CC-BY-4.0 (
-          <a href={CREDIT.license}>{CREDIT.license}</a>)
-        </span>
-      </p>
     </main>
   )
 }
