@@ -287,7 +287,11 @@ test('a key pressed during the boot, after a restore, still brings the music bac
     const device = document.querySelector('.dsi-device') as HTMLElement
     const toggle = document.querySelector('button[aria-label^="Power"]') as HTMLButtonElement
     toggle.click()
-    while (device.dataset.console !== 'booting') await new Promise((r) => requestAnimationFrame(r))
+    // The boot starts a render before the lab sees the console lit, and the lab
+    // copies that into its ref in an effect after. A key before then finds the
+    // console off and restarts nothing.
+    while (device.dataset.console !== 'booting' || toggle.getAttribute('aria-label') !== 'Power off') await new Promise((r) => requestAnimationFrame(r))
+    await new Promise((r) => setTimeout(r, 50))
     window.dispatchEvent(new Event('pagehide'))
     window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
     const during = device.dataset.console
@@ -296,4 +300,6 @@ test('a key pressed during the boot, after a restore, still brings the music bac
   })
   expect(phase).toBe('booting')
   await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
+  // The key still skipped the boot.
+  await expect(page.locator('.dsi-device').first()).toHaveAttribute('data-console', 'menu')
 })
