@@ -6,13 +6,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createChiptune, type Chiptune } from '@/components/dsi/lab/chiptune'
 import { createSfx, type Cue } from '@/components/dsi/lab/sfx'
 import { CASES, CASE_STORE, type CaseKey } from './caseColors'
+import LoadingScreen from './LoadingScreen'
 import PowerHint from './PowerHint'
 
-// three, the model and the whole DSi UI load only in the browser, and only on this route.
-const DsiScene = dynamic(() => import('./DsiScene'), {
-  ssr: false,
-  loading: () => <p className="absolute inset-0 grid place-items-center text-sm text-[#c3ccd2]">Loading the DSi...</p>,
-})
+// three, the model and the whole DSi UI load only in the browser, and only on this route. The loading screen below covers the wait.
+const DsiScene = dynamic(() => import('./DsiScene'), { ssr: false })
 
 // Without WebGL the scene can only show its loading line or a blank canvas.
 const hasWebGL = () => {
@@ -76,6 +74,14 @@ export default function DsiLab() {
   // Unknown until the browser has been asked, so the server render matches.
   const [webgl, setWebgl] = useState<boolean | null>(null)
   useEffect(() => setWebgl(hasWebGL()), [])
+  // The loading screen's count only ever goes up; `ready` is the scene's first frame.
+  const [progress, setProgress] = useState(0)
+  const [ready, setReady] = useState(false)
+  const onProgress = useCallback((v: number) => setProgress(p => Math.max(p, Math.min(99, Math.round(v)))), [])
+  const onReady = useCallback(() => {
+    setProgress(100)
+    setReady(true)
+  }, [])
   const mutedRef = useRef(false)
   const litRef = useRef(false)
   const power = useRef<() => void>(() => {})
@@ -232,6 +238,8 @@ export default function DsiLab() {
       className="dsi-lab relative h-[100svh] w-full overflow-hidden"
       style={{ background: night ? '#0d1830' : 'linear-gradient(180deg, #a9cbee 0%, #bad6f2 35%, #cbe1f4 65%, #dcebf4 100%)' }}
     >
+      {/* Started from the HTML, so the model downloads alongside the scene's code instead of after it (three's loader picks this response up). Low priority, so on a slow line it does not hold up that code. */}
+      <link rel="preload" href="/models/dsi.glb" as="fetch" crossOrigin="anonymous" fetchPriority="low" />
       {webgl === false ? (
         <div className={`absolute inset-0 grid place-items-center px-6 text-center text-sm ${night ? 'text-[#c3ccd2]' : 'text-[#0e4155]'}`}>
           <p>
@@ -243,8 +251,9 @@ export default function DsiLab() {
           </p>
         </div>
       ) : webgl ? (
-        <DsiScene night={night} prebuild={SHOW_THEME_BUTTON} caseKey={caseKey} onPress={press} register={register} onLit={setLit} lit={lit} onCue={cue} onOpened={onOpened} registerSkip={registerSkip} />
+        <DsiScene night={night} prebuild={SHOW_THEME_BUTTON} caseKey={caseKey} onPress={press} register={register} onLit={setLit} lit={lit} onCue={cue} onOpened={onOpened} registerSkip={registerSkip} onProgress={onProgress} onReady={onReady} />
       ) : null}
+      {webgl !== false && <LoadingScreen value={progress} done={ready} />}
 
       {webgl !== false && (
         <>

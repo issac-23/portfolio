@@ -4,7 +4,7 @@ import { createPortal as domPortal } from 'react-dom'
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import type { Cue } from '@/components/dsi/lab/sfx'
 import { Canvas, createPortal, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
-import { ContactShadows, Environment, Html, Lightformer, useGLTF } from '@react-three/drei'
+import { ContactShadows, Environment, Html, Lightformer, useGLTF, useProgress } from '@react-three/drei'
 import {
   ACESFilmicToneMapping,
   Box3,
@@ -290,6 +290,37 @@ function ScreenPanel({ frame, container, setEl }: { frame: Frame; container: Obj
   )
 }
 
+/**
+ * Compiles every shader the scene needs before its first frame, without blocking the page where the browser can
+ * (KHR_parallel_shader_compile), and reports how many are done. Compiled on first draw instead, they held the page
+ * for seconds on a first visit, with nothing on screen moving.
+ */
+function Precompile({ onProgress, onDone }: { onProgress: (share: number) => void; onDone: () => void }) {
+  const { gl, scene, camera } = useThree()
+  useEffect(() => {
+    let live = true
+    const tick = () => {
+      // three's own programs (the types call them WebGL's), each with a non-blocking isReady().
+      const programs = (gl.info.programs ?? []) as unknown as { isReady: () => boolean }[]
+      if (programs.length) onProgress(programs.filter(p => p.isReady()).length / programs.length)
+    }
+    const id = window.setInterval(tick, 50)
+    const done = () => {
+      window.clearInterval(id)
+      if (live) onDone()
+    }
+    // A failed compile still draws (three logs the error then), so the scene is never held back for good.
+    gl.compileAsync(scene, camera).then(done, done)
+    return () => {
+      live = false
+      window.clearInterval(id)
+    }
+    // Once, for the scene as first mounted.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return null
+}
+
 /** Lab-only debug (?fps=4): renders on a slow timer, for software-GL headless runs. */
 function Ticker({ fps }: { fps: number }) {
   const invalidate = useThree(s => s.invalidate)
@@ -310,9 +341,10 @@ interface DeviceBits {
   registerSkip: (skip: () => void) => void
   setTopEl: (el: HTMLDivElement | null) => void
   setBottomEl: (el: HTMLDivElement | null) => void
+  onReady: () => void
 }
 
-function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, setTopEl, setBottomEl }: DeviceBits) {
+function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, setTopEl, setBottomEl, onReady }: DeviceBits) {
   const { scene } = useGLTF('/models/dsi.glb', false)
   const { camera, gl } = useThree()
   const pivot = useRef<Group>(null)
@@ -595,6 +627,7 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
     if (!started.current) {
       started.current = true
       gl.domElement.dataset.phase = still || openedRef.current ? 'open' : 'opening'
+      onReady()
     }
     // The console is already on (POWER came before the model was ready to be skipped): no shut, backwards opening behind a lit screen.
     if (lit && !openedRef.current) skipIntro()
@@ -808,9 +841,28 @@ export interface DsiSceneProps {
   onOpened: () => void
   /** Hands the page a way to finish the opening at once. */
   registerSkip: (skip: () => void) => void
+  /** How far the load has got, 0 to 100 (the page keeps the highest). */
+  onProgress: (percent: number) => void
+  /** The first frame is being drawn. */
+  onReady: () => void
 }
 
-export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpened, registerSkip, night, prebuild, caseKey }: DsiSceneProps) {
+// The loading screen's count: this code arriving, then the model and its textures, then the shaders; the first frame is 100.
+const CODE_PCT = 10
+const MODEL_PCT = 60
+const SHADERS_PCT = 95
+
+export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpened, registerSkip, night, prebuild, caseKey, onProgress, onReady }: DsiSceneProps) {
+  // three's loaders (the model, then each texture in it) as items done of items started.
+  const { loaded, total } = useProgress()
+  useEffect(() => onProgress(CODE_PCT + (total ? (MODEL_PCT - CODE_PCT) * (loaded / total) : 0)), [loaded, total, onProgress])
+  // No frame is drawn until the shaders are compiled, so the first one does not stall.
+  const [compiled, setCompiled] = useState(false)
+  const shaders = useCallback((share: number) => onProgress(MODEL_PCT + (SHADERS_PCT - MODEL_PCT) * share), [onProgress])
+  const onCompiled = useCallback(() => {
+    onProgress(SHADERS_PCT)
+    setCompiled(true)
+  }, [onProgress])
   useEffect(() => {
     const c = CASES.find(k => k.key === caseKey) ?? CASES[0]
     caseUniforms.uCase.value.set(c.hex)
@@ -869,7 +921,7 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
       }}
     >
       <Canvas
-        frameloop={fps ? 'demand' : 'always'}
+        frameloop={!compiled ? 'never' : fps ? 'demand' : 'always'}
         // Software GL fills every pixel on the CPU, so there it draws fewer of them (a little softer; about a fifth off each frame headless).
         dpr={software ? 0.75 : [1, 2]}
         onCreated={({ gl }) => setSoftware(softwareGL(gl.getContext()))}
@@ -905,7 +957,10 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
           registerSkip={registerSkip}
           setTopEl={setTopEl}
           setBottomEl={setBottomEl}
+          onReady={onReady}
         />
+        {/* Last, so the level's sky and fog are already on the scene: the shaders are compiled for them. */}
+        <Precompile onProgress={shaders} onDone={onCompiled} />
       </Canvas>
       {/* The home page's menu, drawn through the shell above. Nothing of its own to show here. */}
       <CreditContext.Provider value={CREDIT}>
