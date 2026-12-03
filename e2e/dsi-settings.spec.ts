@@ -18,6 +18,7 @@ const LIGHT_BLUE = '#58c8e9'
 const MATTE_BLACK = '#2f3337'
 
 test('the home page Settings has three rows and no Credits @desktop-only', async ({ page }) => {
+  await mockSpotifyQuiet(page)
   await openApp(page, 'System Settings')
   const list = page.getByRole('list', { name: 'Settings' })
   await expect(list.locator('[data-idx]')).toHaveCount(3)
