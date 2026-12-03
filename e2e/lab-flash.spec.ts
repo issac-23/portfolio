@@ -45,6 +45,8 @@ test('a launch in the 3D lab flashes both screens', async ({ page }) => {
   await power.evaluate(el => (el as HTMLButtonElement).click())
   await expect(power).toHaveAttribute('aria-label', 'Power off', { timeout: 20_000 })
   await page.locator('.dsi-rail[data-ready]').waitFor({ state: 'attached', timeout: 30_000 })
+  // data-ready is set while the boot screen still plays, and the boot swallows the first key (or ignores a launch) to end itself.
+  await expect(page.locator('.dsi-device').first()).toHaveAttribute('data-console', 'menu', { timeout: 30_000 })
   await expect(page.locator('.dsi-fx')).toHaveCount(2)
   await page.keyboard.press('Enter')
   await page.locator('.dsi-app-lower').waitFor({ timeout: 15_000 })
@@ -70,6 +72,8 @@ test('the launch zoom in the 3D lab grows from the middle of the selected icon',
   await power.evaluate(el => (el as HTMLButtonElement).click())
   await expect(power).toHaveAttribute('aria-label', 'Power off', { timeout: 20_000 })
   await page.locator('.dsi-rail[data-ready]').waitFor({ state: 'attached', timeout: 30_000 })
+  // data-ready is set while the boot screen still plays, and the boot swallows the first key (or ignores a launch) to end itself.
+  await expect(page.locator('.dsi-device').first()).toHaveAttribute('data-console', 'menu', { timeout: 30_000 })
   // The icon the launch starts from, measured on screen before Enter.
   const icon = await page.evaluate(() => {
     // The selected icon is the one nearest the middle of its screen (the rail

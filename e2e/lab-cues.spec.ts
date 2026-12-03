@@ -22,6 +22,8 @@ async function openLabApp(page: Page, app: AppName) {
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
   await page.keyboard.press('Enter')
   await page.locator('.dsi-rail[data-ready]').waitFor({ state: 'attached', timeout: 30_000 })
+  // data-ready is set while the boot screen still plays, and the boot swallows the first key (or ignores a launch) to end itself.
+  await expect(page.locator('.dsi-device').first()).toHaveAttribute('data-console', 'menu', { timeout: 30_000 })
   await expect.poll(() => page.evaluate(() => document.querySelector('.dsi-slot[aria-current="true"]') !== null), { timeout: 30_000 }).toBe(true)
   for (let i = 0; i < APPS.indexOf(app); i++) await page.keyboard.press('ArrowRight')
   await expect(page.locator('.dsi-slot[aria-current="true"]')).toHaveAttribute('aria-label', app, { timeout: 15_000 })

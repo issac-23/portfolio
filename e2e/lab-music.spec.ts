@@ -39,6 +39,8 @@ test('a POWER press the console ignores mid-launch leaves the music playing', as
   await toggle.evaluate((el) => (el as HTMLButtonElement).click())
   await expect(toggle).toHaveAttribute('aria-label', 'Power off', { timeout: 20_000 })
   await page.locator('.dsi-rail[data-ready]').waitFor({ state: 'attached', timeout: 30_000 })
+  // data-ready is set while the boot screen still plays, and the boot swallows the first key (or ignores a launch) to end itself.
+  await expect(page.locator('.dsi-device').first()).toHaveAttribute('data-console', 'menu', { timeout: 30_000 })
 
   // Launch and press POWER in one task, so the press lands while launching.
   await page.evaluate(() => {
@@ -110,6 +112,8 @@ const powerOn = async (page: import('@playwright/test').Page) => {
   const toggle = page.getByRole('button', { name: /^Power (on|off)$/ })
   await toggle.evaluate((el) => (el as HTMLButtonElement).click())
   await expect(toggle).toHaveAttribute('aria-label', 'Power off', { timeout: 60_000 })
+  // The boot screen swallows the first key to end itself, so a key meant for the console waits for the menu.
+  await expect(page.locator('.dsi-device').first()).toHaveAttribute('data-console', 'menu', { timeout: 30_000 })
 }
 
 test('a hidden page pauses the music and suspends the audio, and visible brings it back', async ({ page }) => {
