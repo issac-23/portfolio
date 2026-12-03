@@ -166,7 +166,8 @@ export default function AppRail({ apps, onChange, initial = 0, autoFocus, onLaun
       }
     }
     document.addEventListener('keydown', onKey)
-    // Marks the moment the rail can actually be driven: placed and listening.
+    // Marks the moment the rail is placed and its key listener is attached. During the boot screen this is already set, but the boot
+    // swallows the first key and ignores a launch, so "the console takes keys" is data-console="menu" on .dsi-device, not this.
     // The e2e suite waits on this rather than inferring readiness from
     // position, so a slow load reads as slow instead of as mis-centred.
     rail.current?.setAttribute('data-ready', '')
