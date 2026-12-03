@@ -11,7 +11,7 @@ import PowerHint from './PowerHint'
 // three, the model and the whole DSi UI load only in the browser, and only on this route.
 const DsiScene = dynamic(() => import('./DsiScene'), {
   ssr: false,
-  loading: () => <p className="absolute inset-0 grid place-items-center text-sm text-[#0e4155]">Loading the DSi...</p>,
+  loading: () => <p className="absolute inset-0 grid place-items-center text-sm text-[#c3ccd2]">Loading the DSi...</p>,
 })
 
 const CREDIT = {
@@ -239,7 +239,7 @@ export default function DsiLab() {
       style={{ background: night ? '#0d1830' : 'linear-gradient(180deg, #a9cbee 0%, #bad6f2 35%, #cbe1f4 65%, #dcebf4 100%)' }}
     >
       {webgl === false ? (
-        <div className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-[#0e4155]">
+        <div className={`absolute inset-0 grid place-items-center px-6 text-center text-sm ${night ? 'text-[#c3ccd2]' : 'text-[#0e4155]'}`}>
           <p>
             This browser can&apos;t show the 3D DSi (WebGL is off or unavailable).{' '}
             <Link href="/" className="underline">
