@@ -96,9 +96,10 @@ type Kind = 'power' | 'dpad' | 'a' | 'b'
 // The mesh behind each pressable button, and the invisible larger target built around it.
 const BUTTONS: { kind: Kind; mesh: string; hit: string; radius: number }[] = [
   { kind: 'power', mesh: 'Power_button', hit: 'PowerHit', radius: 0.0065 },
-  // Centre distances in the model's units (mm), from the glb: A-B 9.4, A-X 9.4, B-Y 9.5, A-Y 13, D-pad to POWER 29. A and B targets of 4.5 mm leave 0.4 mm between them, and
+  // The model's textures swap two labels: the mesh named Y_button shows the letter A (left), and A_button shows Y (right). A is the button a visitor sees as A.
+  // Centre distances in mm, from the glb: A-B 9.4, A-X 9.4, B-Y 9.4, A-Y 13, D-pad to POWER 29 (A and Y as drawn). A and B targets of 4.5 mm leave 0.4 mm between them, and
   // reach 4.8 mm short of X and Y's own 3.1 mm edge; the D-pad (12.5) and POWER (6.5) are far apart. hitGaps() below measures the real numbers.
-  { kind: 'a', mesh: 'A_button', hit: 'AHit', radius: 0.0045 },
+  { kind: 'a', mesh: 'Y_button', hit: 'AHit', radius: 0.0045 },
   { kind: 'b', mesh: 'B_button', hit: 'BHit', radius: 0.0045 },
   { kind: 'dpad', mesh: 'D_pad', hit: 'DpadHit', radius: 0.0125 },
 ]
@@ -350,7 +351,7 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
       for (const y of BUTTONS.slice(i + 1)) {
         hitGaps.push({ a: x.hit, b: y.hit, gap: hits.get(x.kind)!.position.distanceTo(hits.get(y.kind)!.position) - x.radius - y.radius })
       }
-      for (const other of ['X_button', 'Y_button']) {
+      for (const other of ['X_button', 'A_button']) {
         const o = scene.getObjectByName(other) as Object3D
         const r = new Box3().setFromObject(o).getSize(new Vector3())
         hitGaps.push({ a: x.hit, b: other, gap: hits.get(x.kind)!.position.distanceTo(centreOf(o)) - x.radius - Math.max(r.x, r.y, r.z) / 2 })
