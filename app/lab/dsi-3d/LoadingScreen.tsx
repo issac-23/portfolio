@@ -9,7 +9,7 @@ export default function LoadingScreen({ value, done }: { value: number; done: bo
   const [gone, setGone] = useState(false)
   useEffect(() => {
     if (!done) return
-    // The fade is CSS (skipped under reduced motion); this only takes the cover out of the page once it has run.
+    // The fade is CSS; this takes the cover out once it has run. Under reduced motion there is no fade: 100% stays up that long, then goes.
     const id = window.setTimeout(() => setGone(true), FADE_MS)
     return () => window.clearTimeout(id)
   }, [done])
@@ -22,7 +22,7 @@ export default function LoadingScreen({ value, done }: { value: number; done: bo
       aria-valuemax={100}
       aria-valuenow={value}
       data-testid="lab-loading"
-      className={`pointer-events-none absolute inset-0 grid place-items-center bg-[#0d1830] font-[family-name:var(--font-rounded)] text-[#c3ccd2] transition-opacity duration-[400ms] motion-reduce:transition-none ${done ? 'opacity-0' : 'opacity-100'}`}
+      className={`pointer-events-none absolute inset-0 grid place-items-center bg-[#0d1830] font-[family-name:var(--font-rounded)] text-[#c3ccd2] transition-opacity duration-[400ms] motion-reduce:transition-none ${done ? 'opacity-0 motion-reduce:opacity-100' : 'opacity-100'}`}
     >
       <div className="flex w-48 flex-col items-center gap-3">
         <p className="text-3xl font-bold tabular-nums">{value}%</p>
