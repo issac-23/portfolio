@@ -211,3 +211,30 @@ test('after the lab remounts (client navigation away and back), every target sti
   await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __dsiLab?: Lab }).__dsiLab?.hitOffsets), { timeout: 30_000 }).toBe('function')
   for (const o of await offsets()) expect(o.off, o.hit).toBeLessThan(0.001)
 })
+
+test('System Settings ends in a Credits row with the model attribution on the upper screen, and the page has no bottom credit line', async ({ page }) => {
+  await openLab(page)
+  await powerOn(page)
+  const target = APPS.indexOf('System Settings')
+  for (let i = 0; i < target; i++) await press(page, 'right')
+  await expect.poll(() => selected(page), { timeout: 15_000 }).toBe('System Settings')
+  await press(page, 'a')
+  await expect.poll(() => consolePhase(page), { timeout: 30_000 }).toBe('app')
+
+  const list = page.getByRole('list', { name: 'Settings' })
+  await expect(list.locator('[data-idx]')).toHaveCount(4, { timeout: 30_000 })
+  await press(page, 'down')
+  await press(page, 'down')
+  await press(page, 'down')
+  const credits = list.getByRole('link', { name: /Credits/ })
+  await expect(credits).toHaveAttribute('aria-current', 'true', { timeout: 15_000 })
+
+  const info = page.locator('.dsi-detail')
+  await expect(info).toContainText('This work is based on "DSi"')
+  await expect(info).toContainText('by Cleanman00')
+  await expect(info.getByRole('link', { name: /sketchfab\.com\/3d-models\/dsi-/ })).toHaveAttribute('href', /dsi-2d03bc1178a54658872030e22ac77c35$/)
+  await expect(info.getByRole('link')).toHaveCount(3)
+
+  // The credit now lives only in the console: nothing else on the page carries it.
+  await expect(page.locator('main > p', { hasText: 'This work is based on' })).toHaveCount(0)
+})

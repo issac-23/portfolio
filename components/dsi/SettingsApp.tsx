@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef } from 'react'
+import { createContext, useContext, useRef } from 'react'
 import { AppLower, useListNav } from './screen'
 import ViewLink from './ViewLink'
 import { setMotion, setTheme, useMotion, useTheme, type ThemeChoice } from './prefs'
@@ -23,8 +23,30 @@ const ROWS = [
   },
 ]
 
+/** What a model's licence asks to be shown. Only the 3D lab provides one, and it adds the Credits row. */
+export interface Credit {
+  model: string
+  author: string
+  license: string
+}
+export const CreditContext = createContext<Credit | null>(null)
+
 /** Upper screen: what the highlighted setting does. */
 export function SettingInfo({ index }: { index: number }) {
+  const credit = useContext(CreditContext)
+  if (credit && index === ROWS.length) {
+    return (
+      <div className="dsi-detail">
+        <span className="dsi-sub">System Settings</span>
+        <h2>Credits</h2>
+        <p>
+          This work is based on &quot;DSi&quot; (<a href={credit.model}>{credit.model}</a>) by Cleanman00 (
+          <a href={credit.author}>{credit.author}</a>) licensed under CC-BY-4.0 (
+          <a href={credit.license}>{credit.license}</a>)
+        </p>
+      </div>
+    )
+  }
   const row = ROWS[index]
   return (
     <div className="dsi-detail">
@@ -47,7 +69,8 @@ interface SettingsListProps {
  */
 export function SettingsList({ selected, onSelect, onBack }: SettingsListProps) {
   const list = useRef<HTMLUListElement>(null)
-  const { itemProps } = useListNav({ container: list, count: ROWS.length, selected, onSelect })
+  const credit = useContext(CreditContext)
+  const { itemProps } = useListNav({ container: list, count: ROWS.length + (credit ? 1 : 0), selected, onSelect })
   const theme = useTheme()
   const motion = useMotion()
 
@@ -84,6 +107,15 @@ export function SettingsList({ selected, onSelect, onBack }: SettingsListProps) 
             <span className="dsi-setting-value" aria-hidden="true">Open ▸</span>
           </ViewLink>
         </li>
+        {credit && (
+          <li>
+            {/* Enter opens the model's page; the upper screen has the full attribution. */}
+            <a href={credit.model} target="_blank" rel="noopener noreferrer" className="dsi-card" {...itemProps(ROWS.length)}>
+              <span className="dsi-card-text"><b>Credits</b></span>
+              <span className="dsi-setting-value" aria-hidden="true">Open ▸</span>
+            </a>
+          </li>
+        )}
       </ul>
     </AppLower>
   )
