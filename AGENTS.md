@@ -10,7 +10,7 @@ when the CPU is already busy (set E2E_WORKERS to override). Tests are mostly E2E
 extra dependency) cover the Spotify route and the weekly counts: run them with
 `npm run test:unit` (Node 22.18+, no browser or build), type-check with
 `npm run typecheck:unit`. The 3D lab's `e2e/lab-*.spec.ts` are skipped there and
-in CI; run them with `npm run test:e2e:lab`. Locally they draw WebGL on the GPU
+in CI; run them with `npm run test:e2e:lab`. Locally on Windows they draw WebGL on the GPU
 (ANGLE D3D11); `E2E_SOFTWARE_GL=1` keeps the software renderer CI uses.
 
 Spotify section broken: `node scripts/spotify-auth.mjs --check`; details in

@@ -43,10 +43,10 @@ const PORT = Number(
 // demand: E2E_LAB=1 (or `npm run test:e2e:lab`) runs just them.
 const LAB_SPECS = /lab-[^/\\]*\.spec\.ts$/
 const lab = !!process.env.E2E_LAB
-// Locally the lab draws on the machine's GPU through ANGLE's Direct3D 11 backend,
+// Locally on Windows the lab draws on the machine's GPU through ANGLE's Direct3D 11 backend (a Windows-only flag),
 // which takes the rendering off the CPU. CI has no GPU, so it keeps software
 // WebGL, and E2E_SOFTWARE_GL=1 does the same locally (to rule out a GPU driver).
-const LAB_GPU = !process.env.CI && !process.env.E2E_SOFTWARE_GL
+const LAB_GPU = process.platform === 'win32' && !process.env.CI && !process.env.E2E_SOFTWARE_GL
 const GPU_ARGS = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist']
 // Under software WebGL every frame of the lab is hundreds of ms of browser work
 // and grows with the window (#74), so the lab runs once, in a small window, on
