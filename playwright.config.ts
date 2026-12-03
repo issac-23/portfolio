@@ -37,15 +37,26 @@ const PORT = Number(
  *
  * Run `npm run build` first, or use `npm run test:e2e`, which does both.
  */
-// The /lab specs render the 3D scene in software WebGL, which starves the page
-// on CI runners and loads a laptop more than the rest of the suite together.
-// They run only on demand: E2E_LAB=1 (or `npm run test:e2e:lab`) runs just them.
+// The /lab specs render a 3D scene. Headless Chromium draws WebGL in software
+// (SwiftShader) unless told otherwise, which starves the page on CI runners and
+// loads a laptop more than the rest of the suite together. They run only on
+// demand: E2E_LAB=1 (or `npm run test:e2e:lab`) runs just them.
 const LAB_SPECS = /lab-[^/\\]*\.spec\.ts$/
 const lab = !!process.env.E2E_LAB
+// Locally on Windows the lab draws on the machine's GPU through ANGLE's Direct3D 11 backend (a Windows-only flag),
+// which takes the rendering off the CPU. CI has no GPU, so it keeps software
+// WebGL, and E2E_SOFTWARE_GL=1 does the same locally (to rule out a GPU driver).
+const LAB_GPU = process.platform === 'win32' && !process.env.CI && !process.env.E2E_SOFTWARE_GL
+const GPU_ARGS = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist']
 // Under software WebGL every frame of the lab is hundreds of ms of browser work
 // and grows with the window (#74), so the lab runs once, in a small window, on
 // one worker. Layout at phone size is not what these specs check.
-const LAB_PROJECTS = [{ name: 'lab', use: { viewport: { width: 800, height: 600 } } }]
+const LAB_PROJECTS = [
+  {
+    name: 'lab',
+    use: { viewport: { width: 800, height: 600 }, ...(LAB_GPU ? { launchOptions: { args: GPU_ARGS } } : {}) },
+  },
+]
 
 export default defineConfig({
   testDir: './e2e',
