@@ -1406,9 +1406,8 @@ function build(still: boolean, v: View, dark: boolean, tilt: number, lite = fals
 type Level = ReturnType<typeof build>
 
 /** The 3D level behind the DSi. `still` freezes its drift (reduced motion). */
-export default function Level3D({ still, night: dark, prebuild }: { still: boolean; night: boolean; prebuild: boolean }) {
-  const { scene, camera, gl } = useThree()
-  const software = useMemo(() => softwareGL(gl.getContext()), [gl])
+export default function Level3D({ still, night: dark, prebuild, software }: { still: boolean; night: boolean; prebuild: boolean; software: boolean }) {
+  const { scene, camera } = useThree()
   // Rounded, so dragging a window edge does not rebuild the level at every step.
   const aspect = useThree(st => Math.round((st.size.width / Math.max(1, st.size.height)) * 20) / 20)
   // The scene fits the camera to the DSi after this renders, so the camera's real position

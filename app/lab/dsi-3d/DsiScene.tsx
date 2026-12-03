@@ -188,8 +188,11 @@ function grain() {
 
 /** The shell's colour, shared by its material: black keeps the model's own texture; any other colour tints the shell and keeps the printed marks readable. */
 const caseUniforms = { uCase: { value: new Color('#ffffff') }, uMark: { value: new Color('#ffffff') }, uUse: { value: 0 } }
+// Set once the shell's shader really compiles with the tint, so the headless check sees a drawn shell, not just the uniform.
+let shellCompiled = false
 function shellShader(m: MeshPhysicalMaterial) {
   m.onBeforeCompile = sh => {
+    shellCompiled = true
     Object.assign(sh.uniforms, caseUniforms)
     sh.fragmentShader = sh.fragmentShader
       .replace('void main() {', 'uniform vec3 uCase;\nuniform vec3 uMark;\nuniform float uUse;\nvoid main() {')
@@ -801,8 +804,8 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
     caseUniforms.uCase.value.set(c.hex)
     caseUniforms.uMark.value.set(c.mark)
     caseUniforms.uUse.value = c.key === 'black' ? 0 : 1
-    // For the headless checks: the shell's colour as the material has it now.
-    hooks().caseColor = () => (caseUniforms.uUse.value ? caseUniforms.uCase.value.getHexString() : 'model')
+    // For the headless checks: the shell's colour as the material has it now, or 'no-shell' if no shell material has compiled the tint.
+    hooks().caseColor = () => (!shellCompiled ? 'no-shell' : caseUniforms.uUse.value ? caseUniforms.uCase.value.getHexString() : 'model')
   }, [caseKey])
   const drag = useRef<Drag>({ active: false, id: -1, x: 0, y: 0, yaw: 0, pitch: 0 })
   const [software, setSoftware] = useState(false)
@@ -862,7 +865,7 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
         gl={{ alpha: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.05, outputColorSpace: SRGBColorSpace }}
       >
         {fps > 0 && <Ticker fps={fps} />}
-        <Level3D still={still} night={night} prebuild={prebuild} />
+        <Level3D still={still} night={night} prebuild={prebuild} software={software} />
         {/* Studio lighting. A low key from the left rakes across the plastic so edges and engraving catch it; the rest of the light is in the environment below, as a few hard-edged softboxes whose reflections run along the edges. Almost no flat fill, so the black stays black and keeps its shape. */}
         <hemisphereLight args={['#eaf4ff', '#8fa7b8', 0.08]} />
         <directionalLight position={[-5, 2.6, 2.2]} intensity={0.9} color="#fff6ea" />
