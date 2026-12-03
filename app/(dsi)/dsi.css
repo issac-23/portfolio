@@ -1714,6 +1714,8 @@ a.dsi-card:focus-visible { outline: 2px solid var(--dsi-start); outline-offset: 
   .dsi-device[data-power='off'] .dsi-screen::after { display: none; }
 }
 :root[data-motion='reduce'] .dsi-device[data-power='off'] .dsi-screen::after { display: none; }
+/* Never on yet (the 3D lab opens with the console off): nothing to switch off. */
+.dsi-device[data-never-on] .dsi-screen::after { display: none; }
 
 /* ── boot screen ──
    What the DSi showed when you switched it on: both screens white, the
