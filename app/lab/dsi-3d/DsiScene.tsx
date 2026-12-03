@@ -688,6 +688,9 @@ interface ScreensProps extends DeviceProps {
  * console, the rail and every app are the home page's, unchanged.
  */
 function Screens({ top, bottom, power, phase, onPower, topEl, bottomEl, register, onLit, onCue }: ScreensProps) {
+  // The screens first appear switched off (the lab opens with the console off): the tube-TV switch-off flash is only for a console that was on.
+  const wasOn = useRef(false)
+  if (power) wasOn.current = true
   useEffect(() => {
     register(onPower)
     onLit(power)
@@ -732,7 +735,7 @@ function Screens({ top, bottom, power, phase, onPower, topEl, bottomEl, register
 
   const screen = (content: React.ReactNode, mark: boolean) => (
     <div className="dsi-root" style={{ fontFamily: 'var(--font-rounded)' }}>
-      <div className="dsi-device" data-power={power ? undefined : 'off'} data-console={phase} style={{ width: '100%' }}>
+      <div className="dsi-device" data-power={power ? undefined : 'off'} data-never-on={wasOn.current ? undefined : ''} data-console={phase} style={{ width: '100%' }}>
         <div className="dsi-screen" style={{ width: '100%' }}>
           {content}
           <div className="dsi-fx" aria-hidden="true" />
