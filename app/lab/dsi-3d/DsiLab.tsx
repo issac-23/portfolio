@@ -6,13 +6,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createChiptune, type Chiptune } from '@/components/dsi/lab/chiptune'
 import { createSfx, type Cue } from '@/components/dsi/lab/sfx'
 import { CASES, CASE_STORE, type CaseKey } from './caseColors'
+import LoadingScreen from './LoadingScreen'
 import PowerHint from './PowerHint'
 
-// three, the model and the whole DSi UI load only in the browser, and only on this route.
-const DsiScene = dynamic(() => import('./DsiScene'), {
-  ssr: false,
-  loading: () => <p className="absolute inset-0 grid place-items-center text-sm text-[#c3ccd2]">Loading the DSi...</p>,
-})
+// three, the model and the whole DSi UI load only in the browser, and only on this route. The loading screen below covers the wait.
+const DsiScene = dynamic(() => import('./DsiScene'), { ssr: false })
 
 const CREDIT = {
   model: 'https://sketchfab.com/3d-models/dsi-2d03bc1178a54658872030e22ac77c35',
@@ -82,6 +80,14 @@ export default function DsiLab() {
   // Unknown until the browser has been asked, so the server render matches.
   const [webgl, setWebgl] = useState<boolean | null>(null)
   useEffect(() => setWebgl(hasWebGL()), [])
+  // The loading screen's count only ever goes up; `ready` is the scene's first frame.
+  const [progress, setProgress] = useState(0)
+  const [ready, setReady] = useState(false)
+  const onProgress = useCallback((v: number) => setProgress(p => Math.max(p, Math.min(99, Math.round(v)))), [])
+  const onReady = useCallback(() => {
+    setProgress(100)
+    setReady(true)
+  }, [])
   const mutedRef = useRef(false)
   const litRef = useRef(false)
   const power = useRef<() => void>(() => {})
@@ -249,8 +255,9 @@ export default function DsiLab() {
           </p>
         </div>
       ) : webgl ? (
-        <DsiScene night={night} prebuild={SHOW_THEME_BUTTON} caseKey={caseKey} onPress={press} register={register} onLit={setLit} lit={lit} onCue={cue} onOpened={onOpened} registerSkip={registerSkip} />
+        <DsiScene night={night} prebuild={SHOW_THEME_BUTTON} caseKey={caseKey} onPress={press} register={register} onLit={setLit} lit={lit} onCue={cue} onOpened={onOpened} registerSkip={registerSkip} onProgress={onProgress} onReady={onReady} />
       ) : null}
+      {webgl !== false && <LoadingScreen value={progress} done={ready} />}
 
       {webgl !== false && (
         <>
