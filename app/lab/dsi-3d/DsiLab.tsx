@@ -129,7 +129,9 @@ export default function DsiLab() {
       }
       music.current?.unlock()
     }
-    for (const g of gestures) document.addEventListener(g, unlock, true)
+    // window, not document: the boot's key skip sits on window in capture and
+    // swallows the key, so a document listener never sees a key pressed mid-boot.
+    for (const g of gestures) window.addEventListener(g, unlock, true)
     // A hidden page (screen off, another app in front) plays nothing. Coming back
     // restarts the music only if the console is still on; a muted choice stays
     // muted because the music's gain, not this handler, carries it.
@@ -150,7 +152,7 @@ export default function DsiLab() {
     return () => {
       window.removeEventListener('pagehide', onPageHide)
       document.removeEventListener('visibilitychange', onVisibility)
-      for (const g of gestures) document.removeEventListener(g, unlock, true)
+      for (const g of gestures) window.removeEventListener(g, unlock, true)
       clearTimeout(restart)
       stop()
       music.current = null

@@ -277,3 +277,23 @@ test('a key press after a restore also brings the music back', async ({ page }) 
   await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
   await expect(page.getByRole('button', { name: /^Power (on|off)$/ })).toHaveAttribute('aria-label', 'Power off')
 })
+
+test('a key pressed during the boot, after a restore, still brings the music back', async ({ page }) => {
+  await page.goto('/lab/dsi-3d')
+  await ready(page)
+  // All in one task: the boot is short, and its key skip sits on window in
+  // capture, ahead of the document, and swallows the key.
+  const phase = await page.evaluate(async () => {
+    const device = document.querySelector('.dsi-device') as HTMLElement
+    const toggle = document.querySelector('button[aria-label^="Power"]') as HTMLButtonElement
+    toggle.click()
+    while (device.dataset.console !== 'booting') await new Promise((r) => requestAnimationFrame(r))
+    window.dispatchEvent(new Event('pagehide'))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    const during = device.dataset.console
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }))
+    return during
+  })
+  expect(phase).toBe('booting')
+  await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
+})
