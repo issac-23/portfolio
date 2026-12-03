@@ -62,6 +62,17 @@ test('the intro ends open, facing front, and only then shows the hint', async ({
   await expect(hint).toBeVisible({ timeout: 60_000 })
 })
 
+test('once open, the screen panels stay unseen until POWER, so the black screens keep their size', async ({ page }) => {
+  await page.goto('/lab/dsi-3d')
+  await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
+  const seen = () =>
+    page.evaluate(() => [...document.querySelectorAll('.dsi-screen')].map(el => getComputedStyle(el).visibility))
+  await expect.poll(seen, { timeout: 30_000 }).toEqual(['hidden', 'hidden'])
+  const power = page.getByRole('button', { name: /^Power (on|off)$/ })
+  await power.evaluate(el => (el as HTMLButtonElement).click())
+  await expect.poll(seen, { timeout: 20_000 }).toEqual(['visible', 'visible'])
+})
+
 test('POWER pressed during the intro ends it at once, facing front and open, and the console comes on', async ({ page }) => {
   // Frozen at 0 ms the intro would never end by itself: only the press can finish it.
   await page.goto('/lab/dsi-3d?freeze=0')

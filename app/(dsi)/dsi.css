@@ -1716,6 +1716,9 @@ a.dsi-card:focus-visible { outline: 2px solid var(--dsi-start); outline-offset: 
 :root[data-motion='reduce'] .dsi-device[data-power='off'] .dsi-screen::after { display: none; }
 /* Never on yet (the 3D lab opens with the console off): nothing to switch off. */
 .dsi-device[data-never-on] .dsi-screen::after { display: none; }
+/* Its panels are a touch bigger than the model's own black screens, so they
+   stay unseen until the first POWER, or the screens would grow as the lid settles. */
+.dsi-device[data-never-on] .dsi-screen { visibility: hidden; }
 
 /* ── boot screen ──
    What the DSi showed when you switched it on: both screens white, the
