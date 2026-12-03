@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import {
   AdditiveBlending,
@@ -310,7 +310,11 @@ function litShader<M extends MeshStandardMaterial>(m: M, u: LightU, ibl = false)
   return m
 }
 
+/** Levels built since the page loaded (lab debug: a cold visit should build one). */
+let builds = 0
+
 function build(still: boolean, v: View, dark: boolean, tilt: number, lite = false) {
+  builds++
   const P = dark ? NIGHT : DAY
   const T = levelTextures()
   const root = new Group()
@@ -1406,15 +1410,32 @@ function build(still: boolean, v: View, dark: boolean, tilt: number, lite = fals
 type Level = ReturnType<typeof build>
 
 /** The 3D level behind the DSi. `still` freezes its drift (reduced motion). */
-export default function Level3D({ still, night: dark, prebuild, software }: { still: boolean; night: boolean; prebuild: boolean; software: boolean }) {
-  const { scene, camera } = useThree()
+export default function Level3D({ still, night: dark, prebuild, onBuilt }: { still: boolean; night: boolean; prebuild: boolean; onBuilt: () => void }) {
+  const { scene, camera, gl } = useThree()
+  // Read off the context here, not from DsiScene's state, which can land after the first build and so build the level twice.
+  const software = useMemo(() => softwareGL(gl.getContext()), [gl])
   // Rounded, so dragging a window edge does not rebuild the level at every step.
   const aspect = useThree(st => Math.round((st.size.width / Math.max(1, st.size.height)) * 20) / 20)
   // The scene fits the camera to the DSi after this renders, so the camera's real position
   // (height and distance) is read back, and the level is laid out again if it moved.
   const [camAt, setCamAt] = useState<[number, number] | null>(null)
   const [introAt, setIntroAt] = useState<[number, number] | null>(null)
-  const frames = useRef(0)
+  // Both of the camera's poses, read back from the camera, kept only when they moved.
+  const readPoses = () => {
+    // The resting pose DsiScene fits, not the camera's position mid-way through the opening rise.
+    const { y, z } = (camera.userData.rest as { y: number; z: number } | undefined) ?? camera.position
+    if (!camAt || Math.abs(y - camAt[0]) > 0.05 || Math.abs(z - camAt[1]) > 0.05) setCamAt([Math.round(y * 100) / 100, Math.round(z * 100) / 100])
+    const intro = camera.userData.intro as { y: number; z: number } | undefined
+    if (intro && (!introAt || Math.abs(intro.y - introAt[0]) > 0.05 || Math.abs(intro.z - introAt[1]) > 0.05)) setIntroAt([Math.round(intro.y * 100) / 100, Math.round(intro.z * 100) / 100])
+  }
+  // The DSi fits the camera in an effect that runs after this one, so the poses are read just after. No frame is drawn
+  // until the shaders are compiled, so the level is built before the first frame and its shaders compile under the loading screen.
+  useEffect(() => {
+    const id = window.setTimeout(readPoses)
+    return () => window.clearTimeout(id)
+    // Once, on mount; the frames below follow any later move.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   // The canvas size in px, to the nearest 40, so the level knows where the Music button sits without rebuilding at every step.
   const pxKey = useThree(st => `${Math.max(1, Math.round(st.size.width / 40)) * 40}x${Math.max(1, Math.round(st.size.height / 40)) * 40}`)
   const px = useMemo(() => pxKey.split('x').map(Number) as [number, number], [pxKey])
@@ -1445,7 +1466,7 @@ export default function Level3D({ still, night: dark, prebuild, software }: { st
     }
     return { tilt, origin, v }
   }, [aspect, camAt, introAt, px])
-  // Nothing is built until the camera's poses are known (the first frame), so the page does not pay for a throw-away first build.
+  // Nothing is built until the camera's poses are known, so the page does not pay for a throw-away first build.
   // Each look (day, night) is built once per layout and kept, so switching theme only swaps which one is shown; the other
   // one is built a moment after the first, while nothing is happening.
   const store = useMemo(() => (camAt ? { day: null as Level | null, night: null as Level | null, still, v: view.v, tilt: view.tilt, lite: software } : null), [still, view, camAt, software])
@@ -1482,7 +1503,7 @@ export default function Level3D({ still, night: dark, prebuild, software }: { st
     if (!level) return
     const w = window as unknown as { __dsiLab?: Record<string, unknown> }
     const lab = (w.__dsiLab ??= {})
-    lab.levelStats = () => ({ software, look: dark ? 'night' : 'day', looks: [!!store?.day, !!store?.night], draws: level.draws, triangles: level.triangles, clouds: level.clouds, landmark: level.landmark, shadow: level.dsiShadowState(), cloudTops: level.cloudTops, perMesh: level.perMesh })
+    lab.levelStats = () => ({ builds, software, look: dark ? 'night' : 'day', looks: [!!store?.day, !!store?.night], draws: level.draws, triangles: level.triangles, clouds: level.clouds, landmark: level.landmark, shadow: level.dsiShadowState(), cloudTops: level.cloudTops, perMesh: level.perMesh })
     // Lab-only debug: where the ray through a screen point (NDC) meets the level's ground, in the level's own units.
     lab.groundAt = (nx: number, ny: number) => {
       level.root.updateWorldMatrix(true, false)
@@ -1494,6 +1515,9 @@ export default function Level3D({ still, night: dark, prebuild, software }: { st
       return hit ? [hit.x, hit.z].map(n => Math.round(n * 10) / 10) : null
     }
   }, [camera, level, store, dark, software])
+  useEffect(() => {
+    if (level) onBuilt()
+  }, [level, onBuilt])
   useEffect(
     () => () => {
       store?.day?.dispose()
@@ -1503,13 +1527,7 @@ export default function Level3D({ still, night: dark, prebuild, software }: { st
   )
 
   useFrame((_, dt) => {
-    // The resting pose DsiScene fits, not the camera's position mid-way through the opening rise.
-    const { y, z } = (camera.userData.rest as { y: number; z: number } | undefined) ?? camera.position
-    // The first build waits a few frames, so the DSi is up and answering before the level's textures are painted.
-    if (!camAt && ++frames.current < 12) return
-    if (!camAt || Math.abs(y - camAt[0]) > 0.05 || Math.abs(z - camAt[1]) > 0.05) setCamAt([Math.round(y * 100) / 100, Math.round(z * 100) / 100])
-    const intro = camera.userData.intro as { y: number; z: number } | undefined
-    if (intro && (!introAt || Math.abs(intro.y - introAt[0]) > 0.05 || Math.abs(intro.z - introAt[1]) > 0.05)) setIntroAt([Math.round(intro.y * 100) / 100, Math.round(intro.z * 100) / 100])
+    readPoses()
     level?.placeDsiShadow(camera as PerspectiveCamera)
     // Both looks keep moving, so a switch shows the clouds and coins where they are.
     store?.day?.drift?.(Math.min(dt, 0.1))

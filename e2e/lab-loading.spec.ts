@@ -39,3 +39,36 @@ test('the loading screen counts up to 100 and goes away once the scene draws', a
   expect(seen.values.length).toBeGreaterThan(2)
   expect(seen.phaseWhenGone).toMatch(/^(opening|open)$/)
 })
+
+type Links = { links: number; atPhase: number | null; buildsAtPhase: number | null }
+
+test('the level is built and every shader linked before the loading screen goes', async ({ page }) => {
+  // Programs linked so far, counted again when the canvas gets its phase (its first frame).
+  await page.addInitScript(() => {
+    const s: Links = { links: 0, atPhase: null, buildsAtPhase: null }
+    ;(window as unknown as { __links: Links }).__links = s
+    for (const P of [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype]) {
+      const link = P.linkProgram
+      P.linkProgram = function (p) {
+        s.links++
+        return link.call(this, p)
+      }
+    }
+    const look = () => {
+      if (document.querySelector('canvas')?.dataset.phase) {
+        s.atPhase = s.links
+        s.buildsAtPhase = (window as unknown as { __dsiLab?: { levelStats?: () => { builds: number } } }).__dsiLab?.levelStats?.().builds ?? 0
+      } else requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  })
+  await page.goto('/lab/dsi-3d')
+  await page.waitForFunction(() => (window as unknown as { __links: Links }).__links.atPhase !== null, null, { timeout: 120_000 })
+  // Long enough for a deferred build, which used to come a few frames in and then link two dozen programs.
+  await page.waitForTimeout(4000)
+  const s = await page.evaluate(() => (window as unknown as { __links: Links }).__links)
+  // Built once: a second build would throw away the first one's compiled programs.
+  expect(s.buildsAtPhase).toBe(1)
+  expect(s.atPhase).toBeGreaterThan(0)
+  expect(s.links).toBe(s.atPhase)
+})

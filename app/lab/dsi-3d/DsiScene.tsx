@@ -863,6 +863,9 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
     onProgress(SHADERS_PCT)
     setCompiled(true)
   }, [onProgress])
+  // The level is built before the first frame, and the shaders are compiled once it is in the scene.
+  const [levelUp, setLevelUp] = useState(false)
+  const levelBuilt = useCallback(() => setLevelUp(true), [])
   useEffect(() => {
     const c = CASES.find(k => k.key === caseKey) ?? CASES[0]
     caseUniforms.uCase.value.set(c.hex)
@@ -929,7 +932,7 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
         gl={{ alpha: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.05, outputColorSpace: SRGBColorSpace }}
       >
         {fps > 0 && <Ticker fps={fps} />}
-        <Level3D still={still} night={night} prebuild={prebuild} software={software} />
+        <Level3D still={still} night={night} prebuild={prebuild} onBuilt={levelBuilt} />
         {/* Studio lighting. A low key from the left rakes across the plastic so edges and engraving catch it; the rest of the light is in the environment below, as a few hard-edged softboxes whose reflections run along the edges. Almost no flat fill, so the black stays black and keeps its shape. */}
         <hemisphereLight args={['#eaf4ff', '#8fa7b8', 0.08]} />
         <directionalLight position={[-5, 2.6, 2.2]} intensity={0.9} color="#fff6ea" />
@@ -959,8 +962,8 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
           setBottomEl={setBottomEl}
           onReady={onReady}
         />
-        {/* Last, so the level's sky and fog are already on the scene: the shaders are compiled for them. */}
-        <Precompile onProgress={shaders} onDone={onCompiled} />
+        {/* Last, and once the level is built, so its meshes, sky and fog are already on the scene: the shaders are compiled for them. */}
+        {levelUp && <Precompile onProgress={shaders} onDone={onCompiled} />}
       </Canvas>
       {/* The home page's menu, drawn through the shell above. Nothing of its own to show here. */}
       <CreditContext.Provider value={CREDIT}>
