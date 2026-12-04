@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { APPS } from './helpers/dsi'
-import type { ButtonSpot } from '../app/lab/dsi-3d/labHooks'
+import type { ButtonSpot } from '../components/dsi/lab/labHooks'
 import type { Button } from '../components/dsi/input'
 
 /**

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type { LabHooks } from '../app/lab/dsi-3d/labHooks'
+import type { LabHooks } from '../components/dsi/lab/labHooks'
 
 // The lab keeps its music loop's flag on window.__dsiLab.musicPlaying. The 3D
 // POWER button and the screen-reader button both end in the same `press`, so

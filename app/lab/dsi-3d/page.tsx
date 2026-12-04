@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import DsiLab from './DsiLab'
+import DsiLab from '@/components/dsi/lab/DsiLab'
 
 // Throwaway prototype for issue #52. Not linked from anywhere, not indexed.
 export const metadata: Metadata = {

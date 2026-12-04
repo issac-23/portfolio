@@ -15,7 +15,7 @@ import type { AppId } from './apps'
  *     because the boot only fades. See replaysBoot in useConsole.ts.
  *  c. The launch and return animations skip when either that setting or the
  *     system preference asks for less motion. See animates in useConsole.ts.
- * The 3D lab (app/lab/dsi-3d) reads rule c's reading too, lessMotion in prefs.ts:
+ * The 3D lab (components/dsi/lab) reads rule c's reading too, lessMotion in prefs.ts:
  *  d. At load only: with less motion the model starts open, skipping the
  *     intro's spin, lid and camera rise. Asked for mid-intro, the intro still
  *     finishes. See `still` in DsiScene.tsx.

@@ -1,6 +1,6 @@
 'use client'
 
-import NoWebGL from './NoWebGL'
+import NoWebGL from '@/components/dsi/lab/NoWebGL'
 
 // Whatever stops the scene (the model or the scene's code failing to load, no WebGL context, a throw while building
 // the level) ends here, in the lab's night look, instead of Next's generic "Application error".

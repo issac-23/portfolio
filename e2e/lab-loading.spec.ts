@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures'
 // Types window.__dsiLab.
-import type {} from '../app/lab/dsi-3d/labHooks'
+import type {} from '../components/dsi/lab/labHooks'
 
 /**
  * The 3D lab's loading screen: a progress bar that counts up while the scene
