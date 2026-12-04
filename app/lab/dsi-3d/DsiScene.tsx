@@ -33,7 +33,7 @@ import DsiMenu, { type ScreenNodes } from '@/components/dsi/DsiMenu'
 import { CreditContext } from '@/components/dsi/SettingsApp'
 import ScreenSurface, { deviceAttrs } from '@/components/dsi/ScreenSurface'
 import { useConsoleValue, type Console } from '@/components/dsi/useConsole'
-import { getMotion } from '@/components/dsi/prefs'
+import { lessMotion } from '@/components/dsi/prefs'
 import Level3D, { softwareGL } from './Level3D'
 import { CASES, type CaseKey } from './caseColors'
 
@@ -89,12 +89,6 @@ interface Frame {
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3)
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 const unit = (t: number) => Math.max(0, Math.min(1, t))
-
-/** The page's reduced-motion choices: the system's, or the DSi's own setting. */
-function wantsStill() {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true
-  return getMotion() === 'reduce'
-}
 
 /** The model's own buttons the lab can press, besides POWER. */
 export type ModelButton = 'up' | 'down' | 'left' | 'right' | 'a' | 'b'
@@ -840,7 +834,8 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
   const drag = useRef<Drag>({ active: false, id: -1, x: 0, y: 0, yaw: 0, pitch: 0 })
   const [software, setSoftware] = useState(false)
   const origin = useRef({ x: 0, y: 0 })
-  const still = useMemo(() => wantsStill(), [])
+  // Decided at load: with less motion the model starts open and skips the intro. See the lab rules in console.ts.
+  const still = useMemo(() => lessMotion(), [])
   // Lab-only debug: ?freeze=<ms> pins the opening animation at that moment.
   const freeze = useMemo(() => {
     const v = new URLSearchParams(window.location.search).get('freeze')
@@ -902,7 +897,7 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
         camera={{ position: [0, 2.6, 6.2], fov: 30 }}
         gl={{ alpha: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.05, outputColorSpace: SRGBColorSpace }}
       >
-        <Level3D still={still} night={night} prebuild={prebuild} onBuilt={levelBuilt} />
+        <Level3D night={night} prebuild={prebuild} onBuilt={levelBuilt} />
         {/* Studio lighting. A low key from the left rakes across the plastic so edges and engraving catch it; the rest of the light is in the environment below, as a few hard-edged softboxes whose reflections run along the edges. Almost no flat fill, so the black stays black and keeps its shape. */}
         <hemisphereLight args={['#eaf4ff', '#8fa7b8', 0.08]} />
         <directionalLight position={[-5, 2.6, 2.2]} intensity={0.9} color="#fff6ea" />

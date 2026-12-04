@@ -34,3 +34,27 @@ test('the Press POWER hint shows while the console is off and goes once it is on
   await expect(power).toHaveAttribute('aria-label', 'Power on', { timeout: 30_000 })
   await expect(hint).toHaveCount(0)
 })
+
+test("the system's reduced-motion preference, changed mid-visit, stops the hint's nudge and the clouds, and lets them go again", async ({ page }) => {
+  await page.goto('/lab/dsi-3d')
+  const hint = page.getByTestId('power-hint')
+  await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
+  await expect(hint.getByText('Press POWER')).toBeVisible({ timeout: 60_000 })
+  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __dsiLab?: { levelStats?: unknown } }).__dsiLab?.levelStats), { timeout: 30_000 }).toBe('function')
+  const clouds = () => page.evaluate(() => (window as unknown as { __dsiLab: { levelStats: () => { clouds: number[][] } } }).__dsiLab.levelStats().clouds)
+  await expect(hint).not.toHaveAttribute('data-still')
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(hint).toHaveAttribute('data-still', '')
+  await page.waitForTimeout(300)
+  const stopped = await clouds()
+  await page.waitForTimeout(1500)
+  expect(await clouds()).toEqual(stopped)
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect(hint).not.toHaveAttribute('data-still')
+  await page.waitForTimeout(300)
+  const moving = await clouds()
+  await page.waitForTimeout(1500)
+  expect(await clouds(), 'the clouds drift again').not.toEqual(moving)
+})

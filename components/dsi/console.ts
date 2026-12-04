@@ -15,6 +15,13 @@ import type { AppId } from './apps'
  *     because the boot only fades. See replaysBoot in useConsole.ts.
  *  c. The launch and return animations skip when either that setting or the
  *     system preference asks for less motion. See animates in useConsole.ts.
+ * The 3D lab (app/lab/dsi-3d) reads rule c's reading too, lessMotion in prefs.ts:
+ *  d. At load only: with less motion the model starts open, skipping the
+ *     intro's spin, lid and camera rise. Asked for mid-intro, the intro still
+ *     finishes. See `still` in DsiScene.tsx.
+ *  e. Live: the level's drift (clouds, coins, water, mist) and the Press POWER
+ *     hint's nudge stop the moment either source asks for less motion, and
+ *     resume when it is lifted. See useLessMotion in Level3D.tsx and PowerHint.tsx.
  */
 
 export type Phase = 'off' | 'booting' | 'menu' | 'launching' | 'app' | 'returning'
