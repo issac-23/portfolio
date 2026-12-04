@@ -72,3 +72,28 @@ test('the level is built and every shader linked before the loading screen goes'
   expect(s.atPhase).toBeGreaterThan(0)
   expect(s.links).toBe(s.atPhase)
 })
+
+test.describe('a window resized while the shaders compile', () => {
+  // The resize rebuilds the level, and three's compile poll then trips over the old level's disposed materials.
+  test.use({ expectedErrors: [/reading 'isReady'/] })
+
+  test('still ends with the loading screen gone and the scene drawn', async ({ page }) => {
+    // Whether the resize lands mid-poll is a race, so the hang it causes is made certain: no program ever reports its
+    // parallel compile as complete, and three's compileAsync never settles. Drawing still works (it checks link status).
+    await page.addInitScript(() => {
+      for (const P of [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype]) {
+        const get = P.getProgramParameter
+        P.getProgramParameter = function (p, pname) {
+          return pname === 0x91b1 ? false : get.call(this, p, pname)
+        }
+      }
+    })
+    await page.goto('/lab/dsi-3d')
+    // 60 is the model loaded; from there the shaders compile.
+    await page.waitForFunction(() => Number(document.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')) >= 60, null, { timeout: 120_000, polling: 10 })
+    // Portrait, so the level's aspect changes and it is built again.
+    await page.setViewportSize({ width: 600, height: 800 })
+    await page.waitForFunction(() => !!document.querySelector('canvas')?.dataset.phase, null, { timeout: 120_000 })
+    await expect(page.getByRole('progressbar')).toHaveCount(0, { timeout: 10_000 })
+  })
+})

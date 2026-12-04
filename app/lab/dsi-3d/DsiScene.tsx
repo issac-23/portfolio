@@ -290,6 +290,9 @@ function ScreenPanel({ frame, container, setEl }: { frame: Frame; container: Obj
   )
 }
 
+// How long the shader compile may go without one more program ready before the scene starts anyway.
+const STALL_MS = 15_000
+
 /**
  * Compiles every shader the scene needs before its first frame, without blocking the page where the browser can
  * (KHR_parallel_shader_compile), and reports how many are done. Compiled on first draw instead, they held the page
@@ -299,21 +302,41 @@ function Precompile({ onProgress, onDone }: { onProgress: (share: number) => voi
   const { gl, scene, camera } = useThree()
   useEffect(() => {
     let live = true
+    let finished = false
+    let readyCount = -1
+    let stall = 0
+    const done = () => {
+      if (finished) return
+      finished = true
+      window.clearInterval(id)
+      window.clearTimeout(stall)
+      if (live) onDone()
+    }
+    // compileAsync never settles if a material is disposed mid-poll (a resize rebuilds the level) or the context is
+    // lost, so the scene goes ahead anyway once nothing more has compiled for a while.
+    const wait = () => {
+      window.clearTimeout(stall)
+      stall = window.setTimeout(done, STALL_MS)
+    }
     const tick = () => {
       // three's own programs (the types call them WebGL's), each with a non-blocking isReady().
       const programs = (gl.info.programs ?? []) as unknown as { isReady: () => boolean }[]
-      if (programs.length) onProgress(programs.filter(p => p.isReady()).length / programs.length)
+      if (!programs.length) return
+      const n = programs.filter(p => p.isReady()).length
+      onProgress(n / programs.length)
+      if (n > readyCount) {
+        readyCount = n
+        wait()
+      }
     }
     const id = window.setInterval(tick, 50)
-    const done = () => {
-      window.clearInterval(id)
-      if (live) onDone()
-    }
     // A failed compile still draws (three logs the error then), so the scene is never held back for good.
     gl.compileAsync(scene, camera).then(done, done)
+    wait()
     return () => {
       live = false
       window.clearInterval(id)
+      window.clearTimeout(stall)
     }
     // Once, for the scene as first mounted.
     // eslint-disable-next-line react-hooks/exhaustive-deps
