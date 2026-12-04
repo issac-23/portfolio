@@ -21,7 +21,8 @@ const FLASH_OUT_MS = 240
 
 // Every screen's layer on the page. There is one console per page, and the 3D
 // lab draws each screen in its own .dsi-device, so looking inside only the
-// device `from` sits in would find just the one screen.
+// device `from` sits in would find just the one screen. ScreenSurface.tsx
+// draws these layers and the devices around them.
 function fxLayers(from: Element): HTMLElement[] {
   if (!from.closest('.dsi-device')) return []
   return Array.from(document.querySelectorAll<HTMLElement>('.dsi-device .dsi-fx'))
@@ -60,9 +61,10 @@ export async function playLaunch(icon: HTMLElement, swap: () => void, animate: b
   const cy = r.top + r.height / 2
   const radius = getComputedStyle(icon).borderRadius
 
-  // The icon only grows on screens in its own device: their rects share one
-  // flat plane with it. The 3D lab draws each screen as its own transformed
-  // device, where rect offsets are projections, so those screens just flash.
+  // The icon only grows on screens in its own device: a .dsi-device is one
+  // flat surface (see ScreenSurface.tsx), so their rects share a plane with it.
+  // The 3D lab draws each screen as its own transformed device, where rect
+  // offsets are projections, so those screens just flash.
   const device = icon.closest('.dsi-device')
   const flat = layers.filter(l => l.closest('.dsi-device') === device)
 

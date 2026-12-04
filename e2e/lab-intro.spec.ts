@@ -97,8 +97,8 @@ test('POWER pressed as soon as the button exists, before the scene has drawn, st
   await page.goto('/lab/dsi-3d')
   const power = page.getByRole('button', { name: /^Power (on|off)$/ })
   await power.waitFor({ state: 'attached', timeout: 60_000 })
-  // Wait until a press can reach the console, then press exactly once.
-  await page.waitForFunction(() => (window as unknown as { __dsiLab?: { powerReady?: boolean } }).__dsiLab?.powerReady === true, null, { timeout: 120_000 })
+  // The page owns the console, so a press reaches it once the page has hydrated (it sets __dsiLab then). Press exactly once.
+  await page.waitForFunction(() => '__dsiLab' in window, null, { timeout: 120_000 })
   expect(await phase(page), 'the opening had already finished, so this press would not land mid-intro').not.toBe('open')
   await power.evaluate(el => (el as HTMLButtonElement).click())
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })

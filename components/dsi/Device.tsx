@@ -1,17 +1,16 @@
-import type { ReactNode } from 'react'
-import type { Phase } from './console'
+'use client'
 
-export interface DeviceProps {
-  /** Rendered inside the upper screen. */
-  top?: ReactNode
-  /** Rendered inside the lower screen. */
-  bottom?: ReactNode
-  /** Whether the console is switched on. */
-  power: boolean
-  /** The console state, shown as data-console for the tests to read. */
-  phase: Phase
-  /** The POWER button was pressed. */
-  onPower: () => void
+import DsiMenu, { type ScreenNodes } from './DsiMenu'
+import ScreenSurface, { deviceAttrs } from './ScreenSurface'
+import { useConsole, useConsoleValue, type Console } from './useConsole'
+
+/**
+ * The 2D console: makes the page's console and draws the DsiMenu inside the
+ * shell below. The home page renders this.
+ */
+export default function Device() {
+  const c = useConsole()
+  return <DsiMenu console={c} shell={screens => <Shell console={c} {...screens} />} />
 }
 
 /**
@@ -21,9 +20,11 @@ export interface DeviceProps {
  * Everything here is chrome. The screens are slots, so the apps that fill them
  * stay unaware of the hardware around them.
  */
-export default function Device({ top, bottom, power, phase, onPower }: DeviceProps) {
+function Shell({ console: c, top, bottom }: ScreenNodes & { console: Console }) {
+  const phase = useConsoleValue(c, s => s.phase)
+  const power = phase !== 'off'
   return (
-    <div className="dsi-device" data-power={power ? undefined : 'off'} data-console={phase}>
+    <div className="dsi-device" {...deviceAttrs(phase)}>
       <span className="dsi-shoulder dsi-shoulder-l" aria-hidden="true">L</span>
       <span className="dsi-shoulder dsi-shoulder-r" aria-hidden="true">R</span>
 
@@ -37,13 +38,7 @@ export default function Device({ top, bottom, power, phase, onPower }: DevicePro
             <div className="dsi-speaker"><i /></div>
           </div>
           <div className="dsi-frame">
-            <div className="dsi-screen">
-              {top}
-              <div className="dsi-fx" aria-hidden="true" />
-              <div className="dsi-boot" aria-hidden="true">
-                <span className="dsi-boot-mark">Issac Ip</span>
-              </div>
-            </div>
+            <ScreenSurface mark>{top}</ScreenSurface>
           </div>
           <div aria-hidden="true">
             <div className="dsi-speaker"><i /></div>
@@ -81,16 +76,12 @@ export default function Device({ top, bottom, power, phase, onPower }: DevicePro
           </div>
 
           <div className="dsi-frame">
-            <div className="dsi-screen">
-              {bottom}
-              <div className="dsi-fx" aria-hidden="true" />
-              <div className="dsi-boot" aria-hidden="true" />
-            </div>
+            <ScreenSurface>{bottom}</ScreenSurface>
           </div>
 
           {/* After the screen in the DOM, so it is not a Tab stop ahead of the
               rail, and placed back beside the d-pad by the grid. */}
-          <button type="button" className="dsi-power" aria-label={power ? 'Power off' : 'Power on'} onClick={onPower}>
+          <button type="button" className="dsi-power" aria-label={power ? 'Power off' : 'Power on'} onClick={() => c.send({ type: 'power' })}>
             POWER
             <i aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">

@@ -84,6 +84,7 @@ function createConsole(env: ConsoleEnv, initial: ConsoleState) {
   let state = initial
   let boot: ReturnType<typeof armBoot> | null = null
   const listeners = new Set<() => void>()
+  const moves = new Set<MoveListener>()
 
   const endBoot = () => {
     boot?.stop()
@@ -159,6 +160,9 @@ function createConsole(env: ConsoleEnv, initial: ConsoleState) {
     const prev = state
     state = next
     listeners.forEach(l => l())
+    // Ahead of the effects: under less motion they send the next move from
+    // inside this one, and its listeners must not hear it first.
+    moves.forEach(l => l(prev, next, t))
     run(prev, next, t)
     return true
   }
@@ -169,22 +173,33 @@ function createConsole(env: ConsoleEnv, initial: ConsoleState) {
       listeners.add(l)
       return () => listeners.delete(l)
     },
+    /** Hears each move that changed the state, with the trigger that made it. */
+    onMove: (l: MoveListener) => {
+      moves.add(l)
+      return () => {
+        moves.delete(l)
+      }
+    },
     send,
     // Ends a boot still running when the page goes away.
     stop: () => boot?.end(),
   }
 }
 
+type MoveListener = (prev: ConsoleState, next: ConsoleState, t: Trigger) => void
+
+/** One console: its state, the one function every trigger goes through, and ways to listen. */
+export type Console = ReturnType<typeof createConsole>
+
 /**
- * The console for the page: its state, and the one function every trigger goes
- * through. Also feeds it the two things that come from outside, the page
- * arriving and the address changing.
+ * The console for the page, made once by whoever hosts it, which hands it to
+ * DsiMenu and can drive and listen to the same one. Also feeds it the two
+ * things that come from outside, the page arriving and the address changing.
  */
-export function useConsole(initial: ConsoleState = INITIAL) {
-  const ref = useRef<ReturnType<typeof createConsole>>()
+export function useConsole(initial: ConsoleState = INITIAL): Console {
+  const ref = useRef<Console>()
   if (!ref.current) ref.current = createConsole(ENV, initial)
   const c = ref.current
-  const state = useSyncExternalStore(c.subscribe, c.get, () => initial)
 
   useEffect(() => {
     c.send({ type: 'arrive', booting: BOOT_DATASET in document.documentElement.dataset })
@@ -203,5 +218,14 @@ export function useConsole(initial: ConsoleState = INITIAL) {
     }
   }, [c])
 
-  return [state, c.send] as const
+  return c
+}
+
+/**
+ * What `pick` reads off the console, re-rendering only when that changes. Pick
+ * a primitive or the state itself: a new object each time would never settle.
+ */
+export function useConsoleValue<T>(c: Console, pick: (s: ConsoleState) => T): T {
+  const read = () => pick(c.get())
+  return useSyncExternalStore(c.subscribe, read, read)
 }
