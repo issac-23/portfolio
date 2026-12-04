@@ -111,9 +111,11 @@ export function createSfx(getContext: () => AudioContext | null) {
       out.connect(c.destination)
       cues[name](c, out, c.currentTime + 0.01)
       log.push(name)
+      // Only the latest cues are kept, so a long visit does not grow it for ever.
+      if (log.length > 200) log.shift()
       return true
     },
-    /** The cues that have played, in order. For tests. */
+    /** The last 200 cues that have played, in order. For tests. */
     log: () => [...log],
   }
 }
