@@ -1,9 +1,8 @@
 'use client'
 
 import Image from 'next/image'
-import { useRef } from 'react'
-import { PHOTO_STAGE_SIZES, photoLabel, type GalleryPhoto } from '@/data/gallery'
-import { AppLower, useListNav } from './screen'
+import { PHOTO_STAGE_SIZES, galleryPhotos, photoLabel, type GalleryPhoto } from '@/data/gallery'
+import { listApp } from './ListApp'
 
 /**
  * DSi Camera's album: thumbnails on the lower screen, and the one you tap
@@ -13,7 +12,7 @@ import { AppLower, useListNav } from './screen'
 const COLS = 4
 
 /** Upper screen: the selected photo, letterboxed over a blur of itself. */
-export function PhotoView({ photo, index, total }: { photo: GalleryPhoto; index: number; total: number }) {
+function PhotoView({ photo, index, total }: { photo: GalleryPhoto; index: number; total: number }) {
   const sizes = PHOTO_STAGE_SIZES
   return (
     <div className="dsi-photo">
@@ -29,40 +28,17 @@ export function PhotoView({ photo, index, total }: { photo: GalleryPhoto; index:
   )
 }
 
-interface AlbumProps {
-  photos: GalleryPhoto[]
-  selected: number
-  onSelect: (index: number) => void
-  onBack: () => void
-}
-
-/** Lower screen: the album grid. Arrows move in two dimensions. */
-export function Album({ photos, selected, onSelect, onBack }: AlbumProps) {
-  const grid = useRef<HTMLUListElement>(null)
-  const { itemProps } = useListNav({ container: grid, count: photos.length, selected, onSelect, cols: COLS })
-  const photo = photos[selected]
-
-  return (
-    <AppLower
-      onBack={onBack}
-      actions={photo ? [{ label: 'Full size', name: 'Full size photo (new tab)', href: photo.src, external: true }] : []}
-    >
-      {photos.length === 0 && <p className="dsi-sound-note">Nothing here yet</p>}
-      <ul className="dsi-album" ref={grid} aria-label="Album">
-        {photos.map((p, i) => (
-          <li key={p.src}>
-            <button
-              type="button"
-              className="dsi-thumb"
-              aria-label={photoLabel(p, i)}
-              onClick={() => onSelect(i)}
-              {...itemProps(i)}
-            >
-              <Image src={p.src} alt="" fill sizes="96px" />
-            </button>
-          </li>
-        ))}
-      </ul>
-    </AppLower>
-  )
-}
+/** The album grid below, the photo you pick above. Arrows move in two dimensions. */
+export const cameraApp = listApp({
+  items: galleryPhotos,
+  key: p => p.src,
+  top: (p, i) => <PhotoView photo={p} index={i} total={galleryPhotos.length} />,
+  list: { label: 'Album', className: 'dsi-album', cols: COLS },
+  row: {
+    className: 'dsi-thumb',
+    label: photoLabel,
+    content: p => <Image src={p.src} alt="" fill sizes="96px" />,
+  },
+  actions: p => [{ label: 'Full size', name: 'Full size photo (new tab)', href: p.src, external: true }],
+  empty: 'Nothing here yet',
+})

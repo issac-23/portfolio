@@ -1,18 +1,15 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { projects } from '@/data/projects'
-import { galleryPhotos } from '@/data/gallery'
-import { mediaItems } from '@/data/media'
 import type { AppId } from './apps'
-import { Album, PhotoView } from './CameraApp'
+import { cameraApp } from './CameraApp'
 import { ChatRoom, Channels } from './ChatApp'
 import { ProfileCard, ProfileStats } from './ProfileApp'
-import { ProjectDetail, ProjectList } from './ProjectsApp'
+import { projectsApp } from './ProjectsApp'
 import { BookletContents, BookletCover } from './ResumeApp'
 import { AppTop } from './screen'
 import { SettingInfo, SettingsList } from './SettingsApp'
-import { ShelfItem, ShelfList } from './ShelfApp'
+import { shelfApp } from './ShelfApp'
 import { NowPlayingCard, SoundLists } from './SoundApp'
 
 /**
@@ -34,7 +31,8 @@ export interface Screen {
 /**
  * What each app puts on its two screens. Typed over every `AppId`, so an app
  * added to the registry without a screen here is a compile error rather than
- * a START press that opens onto nothing.
+ * a START press that opens onto nothing. The list apps are declared in their
+ * own files through listApp (ListApp.tsx); the rest draw their screens here.
  */
 export const SCREENS: Record<AppId, Screen> = {
   profile: {
@@ -45,22 +43,8 @@ export const SCREENS: Record<AppId, Screen> = {
     ),
     bottom: c => <ProfileStats onBack={c.back} />,
   },
-  projects: {
-    top: c => (
-      <AppTop>
-        {projects[c.sel] ? <ProjectDetail project={projects[c.sel]} index={c.sel} /> : <p className="dsi-sound-note">Nothing here yet</p>}
-      </AppTop>
-    ),
-    bottom: c => <ProjectList projects={projects} selected={c.sel} onSelect={c.setSel} onBack={c.back} />,
-  },
-  camera: {
-    top: c => (
-      <AppTop>
-        {galleryPhotos[c.sel] ? <PhotoView photo={galleryPhotos[c.sel]} index={c.sel} total={galleryPhotos.length} /> : <p className="dsi-sound-note">Nothing here yet</p>}
-      </AppTop>
-    ),
-    bottom: c => <Album photos={galleryPhotos} selected={c.sel} onSelect={c.setSel} onBack={c.back} />,
-  },
+  projects: projectsApp,
+  camera: cameraApp,
   sound: {
     top: () => (
       <AppTop>
@@ -69,14 +53,7 @@ export const SCREENS: Record<AppId, Screen> = {
     ),
     bottom: c => <SoundLists onBack={c.back} />,
   },
-  shelf: {
-    top: c => (
-      <AppTop>
-        {mediaItems[c.sel] ? <ShelfItem item={mediaItems[c.sel]} /> : <p className="dsi-sound-note">Nothing here yet</p>}
-      </AppTop>
-    ),
-    bottom: c => <ShelfList items={mediaItems} selected={c.sel} onSelect={c.setSel} onBack={c.back} />,
-  },
+  shelf: shelfApp,
   chat: {
     top: () => (
       <AppTop>
