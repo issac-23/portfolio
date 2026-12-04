@@ -38,6 +38,7 @@ import {
   Vector3,
 } from 'three'
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { useMotion } from '@/components/dsi/prefs'
 import { levelTextures, rng } from './levelTextures'
 
 /**
@@ -1400,7 +1401,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number, lite = fals
   }
   const meshes: Mesh[] = []
   root.traverse(o => ((o as Mesh).isMesh || (o as Points).isPoints) && meshes.push(o as Mesh))
-  return { root, placeDsiShadow, dsiShadowState: () => ({ visible: dsiShadow.visible, pos: dsiShadow.position.toArray(), scale: dsiShadow.scale.toArray(), parentVisible: dsiShadow.parent === root }),  cloudTops: clouds.map(c => { const q = toScreen([c.p[0], c.p[1] + 1.7 * (c.s as number[])[0], c.p[2]]); return [Math.round(q.x * 100) / 100, Math.round(q.y * 100) / 100] }), landmark: lm ? [Math.round(lm.cx), Math.round(lm.k * 100) / 100] : null, clouds: clouds.map(c => c.p.map(n => Math.round(n))), drift: still ? null : drift, dispose: () => {
+  return { root, placeDsiShadow, dsiShadowState: () => ({ visible: dsiShadow.visible, pos: dsiShadow.position.toArray(), scale: dsiShadow.scale.toArray(), parentVisible: dsiShadow.parent === root }),  cloudTops: clouds.map(c => { const q = toScreen([c.p[0], c.p[1] + 1.7 * (c.s as number[])[0], c.p[2]]); return [Math.round(q.x * 100) / 100, Math.round(q.y * 100) / 100] }), landmark: lm ? [Math.round(lm.cx), Math.round(lm.k * 100) / 100] : null, clouds: () => clouds.map(c => c.p.map(n => Math.round(n * 100) / 100)), drift: still ? null : drift, dispose: () => {
       // The instance buffers go with each InstancedMesh; the rest only hold tracked geometry and materials. The painted textures are cached, so they stay.
       instances.forEach(mm => mm.dispose())
       toDispose.forEach(o => o.dispose())
@@ -1414,6 +1415,7 @@ export default function Level3D({ still, night: dark, prebuild, onBuilt }: { sti
   const { scene, camera, gl } = useThree()
   // Read off the context here, not from DsiScene's state, which can land after the first build and so build the level twice.
   const software = useMemo(() => softwareGL(gl.getContext()), [gl])
+  const motion = useMotion()
   // Rounded, so dragging a window edge does not rebuild the level at every step.
   const aspect = useThree(st => Math.round((st.size.width / Math.max(1, st.size.height)) * 20) / 20)
   // The scene fits the camera to the DSi after this renders, so the camera's real position
@@ -1503,7 +1505,7 @@ export default function Level3D({ still, night: dark, prebuild, onBuilt }: { sti
     if (!level) return
     const w = window as unknown as { __dsiLab?: Record<string, unknown> }
     const lab = (w.__dsiLab ??= {})
-    lab.levelStats = () => ({ builds, software, look: dark ? 'night' : 'day', looks: [!!store?.day, !!store?.night], draws: level.draws, triangles: level.triangles, clouds: level.clouds, landmark: level.landmark, shadow: level.dsiShadowState(), cloudTops: level.cloudTops, perMesh: level.perMesh })
+    lab.levelStats = () => ({ builds, software, look: dark ? 'night' : 'day', looks: [!!store?.day, !!store?.night], draws: level.draws, triangles: level.triangles, clouds: level.clouds(), landmark: level.landmark, shadow: level.dsiShadowState(), cloudTops: level.cloudTops, perMesh: level.perMesh })
     // Lab-only debug: where the ray through a screen point (NDC) meets the level's ground, in the level's own units.
     lab.groundAt = (nx: number, ny: number) => {
       level.root.updateWorldMatrix(true, false)
@@ -1529,7 +1531,9 @@ export default function Level3D({ still, night: dark, prebuild, onBuilt }: { sti
   useFrame((_, dt) => {
     readPoses()
     level?.placeDsiShadow(camera as PerspectiveCamera)
-    // Both looks keep moving, so a switch shows the clouds and coins where they are.
+    // Both looks keep moving, so a switch shows the clouds and coins where they are. Reduce motion, switched on in
+    // System Settings, stops them where they are.
+    if (motion === 'reduce') return
     store?.day?.drift?.(Math.min(dt, 0.1))
     store?.night?.drift?.(Math.min(dt, 0.1))
   })
