@@ -3,7 +3,7 @@ import { TokenError, dropAccessToken, getAccessToken } from './token'
 
 // Spotify is asked fresh on every request that reaches this function (every
 // upstream fetch is no-store), so nothing is built ahead. Sharing between
-// visitors happens at the CDN through the Cache-Control on a good answer.
+// visitors happens at the CDN through the Cache-Control on each answer.
 export const dynamic = 'force-dynamic'
 
 /** Concurrent visitors within 15 s share one upstream fetch; a stale answer is served for 30 s more while it refreshes. */
@@ -49,12 +49,20 @@ async function fetchPlayer() {
  */
 function failure(error: 'spotify_unavailable' | 'spotify_auth', cause: string) {
   console.error(`[spotify now-playing] ${error}: ${cause}`)
-  return Response.json({ error }, { headers: { 'Cache-Control': 'no-store' } })
+  // A short share so an outage or 429 isn't every visitor's poll hitting Spotify;
+  // auth stays no-store so a fixed token shows at once.
+  const cache = error === 'spotify_auth' ? 'no-store' : 's-maxage=5'
+  return Response.json({ error }, { headers: { 'Cache-Control': cache } })
 }
 
 const unavailable = (cause: string) => failure('spotify_unavailable', cause)
 
-export async function GET() {
+export async function GET(req: Request) {
+  // Each query string is its own CDN cache entry, so one would skip the shared
+  // cache; the client never sends one.
+  if (new URL(req.url).search) {
+    return new Response(null, { status: 400, headers: { 'Cache-Control': 'no-store' } })
+  }
   try {
     const { nowRes, recentRes } = await fetchPlayer()
 

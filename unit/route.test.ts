@@ -50,8 +50,10 @@ function mockSpotify(replies: Partial<Record<'token' | 'now' | 'recent', Reply>>
   })
 }
 
+const ROUTE_URL = 'https://example.test/api/spotify/now-playing'
+
 const get = async () => {
-  const res = await GET()
+  const res = await GET(new Request(ROUTE_URL))
   return { res, body: await res.json() }
 }
 
@@ -251,11 +253,22 @@ describe('now-playing route', () => {
       assert.equal((await get()).res.headers.get('cache-control'), shared)
     })
 
-    test('errors are not shareable', async () => {
+    test('spotify_unavailable is shared for 5 s, so an outage is not every poll hitting Spotify', async () => {
       mockSpotify({ now: json({ error: 'rate' }, 429), recent: json(recentPlays(['A'])) })
-      assert.equal((await get()).res.headers.get('cache-control'), 'no-store')
+      assert.equal((await get()).res.headers.get('cache-control'), 's-maxage=5')
+    })
+
+    test('spotify_auth is not shareable', async () => {
       mockSpotify({ token: json({ error: 'invalid_grant' }, 400) })
       assert.equal((await get()).res.headers.get('cache-control'), 'no-store')
+    })
+
+    test('a query string is a 400, not shareable, and asks Spotify nothing', async () => {
+      mockSpotify({})
+      const res = await GET(new Request(`${ROUTE_URL}?r=1`))
+      assert.equal(res.status, 400)
+      assert.equal(res.headers.get('cache-control'), 'no-store')
+      assert.equal(calls.length, 0)
     })
   })
 
