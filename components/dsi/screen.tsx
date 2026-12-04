@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { isExternal, newTabProps } from '@/data/links'
+import type { Dir } from './input'
 import StatusBar from './StatusBar'
+import { useButtons } from './useConsole'
 
 /**
  * The two halves every app screen is built from, so seven apps are one
@@ -83,16 +85,37 @@ export function AppLower({ children, actions = [], onBack }: AppLowerProps) {
     root.current?.querySelector<HTMLElement>('a[href], button:not([disabled])')?.focus({ preventScroll: true })
   }, [])
 
-  // Escape is B: back out from anywhere in the app.
+  // B backs out from anywhere in the app. A, which only the 3D model's
+  // button sends, presses the focused control on this screen, else the list's
+  // current item, else the first control: a tap on the model leaves nothing
+  // focused, and the keyboard's Enter already clicks whatever has focus.
+  const press = useButtons(b => {
+    if (b === 'b') {
+      onBack()
+      return 'pressed'
+    }
+    const el = root.current
+    if (b !== 'a' || !el) return null
+    const f = document.activeElement
+    const target =
+      (f instanceof HTMLElement && el.contains(f) && f.matches(CONTROL) ? f : null) ??
+      el.querySelector<HTMLElement>(CURRENT) ??
+      el.querySelector<HTMLElement>(`.dsi-app-body :is(${CONTROL})`)
+    if (!target) return null
+    target.focus({ preventScroll: true })
+    target.click()
+    return 'pressed'
+  })
+
+  // Escape is B.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.metaKey || e.ctrlKey || e.altKey) return
-      e.preventDefault()
-      onBack()
+      if (press('b')) e.preventDefault()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onBack])
+  }, [press])
 
   return (
     <div className="dsi-lower dsi-app-lower" ref={root}>
@@ -106,6 +129,12 @@ export function AppLower({ children, actions = [], onBack }: AppLowerProps) {
     </div>
   )
 }
+
+const CONTROL = 'button:not([disabled]), a[href]'
+// The selected item of a useListNav list: what itemProps marks.
+const CURRENT = '[data-idx][aria-current="true"]'
+
+const ARROWS: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }
 
 interface ListNavOptions {
   /** Holds the items; each one spreads itemProps(i) so the keys can find it. */
@@ -161,29 +190,36 @@ export function useListNav({ container, count, selected, onSelect, cols = 1 }: L
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [count > 0])
 
+  // The D-pad, from the arrow keys below or the 3D model's: reports a move,
+  // or a press past the end.
+  const press = useButtons(b => {
+    // An empty list leaves the arrow keys alone, so the screen can scroll.
+    if (!count) return null
+    const step =
+      b === 'down' ? cols
+      : b === 'up' ? -cols
+      : cols > 1 && b === 'right' ? 1
+      : cols > 1 && b === 'left' ? -1
+      : 0
+    if (!step) return null
+    const next = selected + step
+    if (next < 0 || next >= count) return 'end'
+    onSelect(next)
+    const el = item(next)
+    el?.focus({ preventScroll: true })
+    el?.scrollIntoView({ block: 'nearest' })
+    return 'moved'
+  })
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // An empty list leaves the arrow keys alone, so the screen can scroll.
-      if (!count || e.metaKey || e.ctrlKey || e.altKey) return
-      const step =
-        e.key === 'ArrowDown' ? cols
-        : e.key === 'ArrowUp' ? -cols
-        : cols > 1 && e.key === 'ArrowRight' ? 1
-        : cols > 1 && e.key === 'ArrowLeft' ? -1
-        : 0
-      if (!step) return
-      e.preventDefault()
-      const next = selected + step
-      if (next < 0 || next >= count) return
-      onSelect(next)
-      const el = item(next)
-      el?.focus({ preventScroll: true })
-      el?.scrollIntoView({ block: 'nearest' })
+      const b = ARROWS[e.key]
+      if (!b || e.metaKey || e.ctrlKey || e.altKey) return
+      if (press(b)) e.preventDefault()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [count, selected, onSelect, cols])
+  }, [press])
 
   return { itemProps }
 }
