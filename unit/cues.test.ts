@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { INITIAL, move, type ConsoleEnv, type ConsoleState, type Phase, type Trigger } from '../components/dsi/console'
-import { cuesFor } from '../components/dsi/lab/cues'
+import { cuesFor, pressCue } from '../components/dsi/lab/cues'
 
 const BOOTS: ConsoleEnv = { replaysBoot: () => true }
 const NO_BOOT: ConsoleEnv = { replaysBoot: () => false }
@@ -58,4 +58,10 @@ test('the other moves are silent', () => {
     ['returning', { type: 'returnFailed', moveId: 3 }],
   ]
   for (const [phase, t] of silent) assert.deepEqual(cues(at(phase), t), [], `${t.type} in ${phase}`)
+})
+
+test('a press plays move when it moved, bump at the end, and nothing when it only pressed', () => {
+  assert.equal(pressCue('moved'), 'move')
+  assert.equal(pressCue('end'), 'bump')
+  assert.equal(pressCue('pressed'), null)
 })

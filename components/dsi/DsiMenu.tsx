@@ -7,7 +7,7 @@ import PhotoFrame from './PhotoFrame'
 import { APPS } from './apps'
 import { SCREENS, type ScreenCtx } from './screens'
 import StatusBar from './StatusBar'
-import { useConsoleValue, type Console } from './useConsole'
+import { ConsoleProvider, useConsoleValue, type Console } from './useConsole'
 
 /** What goes in each screen. Either is null while the console is off. */
 export interface ScreenNodes {
@@ -27,8 +27,10 @@ export interface DsiMenuProps {
   shell: (screens: ScreenNodes) => ReactNode
 }
 
-export default function DsiMenu({ console: c, shell }: DsiMenuProps) {
+export default function DsiMenu({ console: c, shell: place }: DsiMenuProps) {
   const state = useConsoleValue(c, s => s)
+  // The screens answer the console's buttons through this.
+  const shell = (s: ScreenNodes) => <ConsoleProvider value={c}>{place(s)}</ConsoleProvider>
   const send = c.send
 
   const launch = useCallback((index: number, icon: HTMLElement) => send({ type: 'launch', app: APPS[index].id, icon }), [send])

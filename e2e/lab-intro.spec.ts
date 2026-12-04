@@ -1,4 +1,6 @@
 import { expect, test } from './fixtures'
+// Types window.__dsiLab.
+import type {} from '../app/lab/dsi-3d/labHooks'
 
 /**
  * The 3D lab's opening: the DSi starts shut with its back to the viewer, spins
@@ -6,16 +8,15 @@ import { expect, test } from './fixtures'
  * hint appear. ?freeze=<ms> pins the intro at that moment.
  */
 
-type Lab = { introPose?: () => { yaw: number; lid: number } }
 const pose = (page: import('@playwright/test').Page) =>
-  page.evaluate(() => (window as unknown as { __dsiLab: Lab }).__dsiLab.introPose!())
+  page.evaluate(() => window.__dsiLab!.introPose!())
 const phase = (page: import('@playwright/test').Page) =>
   page.evaluate(() => document.querySelector('canvas')?.dataset.phase ?? null)
 
 test('frozen at 0 ms the DSi is shut and facing away, with no hint', async ({ page }) => {
   await page.goto('/lab/dsi-3d?freeze=0')
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'opening', null, { timeout: 60_000 })
-  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __dsiLab?: Lab }).__dsiLab?.introPose)).toBe('function')
+  await expect.poll(() => page.evaluate(() => typeof window.__dsiLab?.introPose)).toBe('function')
   const p = await pose(page)
   expect(p.yaw).toBeCloseTo(Math.PI, 3)
   expect(p.lid).toBe(0)
@@ -25,7 +26,7 @@ test('frozen at 0 ms the DSi is shut and facing away, with no hint', async ({ pa
 test('frozen mid-spin the DSi is turned part of the way round and still shut', async ({ page }) => {
   await page.goto('/lab/dsi-3d?freeze=1100')
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'opening', null, { timeout: 60_000 })
-  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __dsiLab?: Lab }).__dsiLab?.introPose)).toBe('function')
+  await expect.poll(() => page.evaluate(() => typeof window.__dsiLab?.introPose)).toBe('function')
   const p = await pose(page)
   expect(p.yaw).toBeGreaterThan(0.3)
   expect(p.yaw).toBeLessThan(Math.PI - 0.3)
@@ -77,7 +78,7 @@ test('POWER pressed during the intro ends it at once, facing front and open, and
   // Frozen at 0 ms the intro would never end by itself: only the press can finish it.
   await page.goto('/lab/dsi-3d?freeze=0')
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'opening', null, { timeout: 60_000 })
-  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __dsiLab?: Lab }).__dsiLab?.introPose), { timeout: 30_000 }).toBe('function')
+  await expect.poll(() => page.evaluate(() => typeof window.__dsiLab?.introPose), { timeout: 30_000 }).toBe('function')
   const power = page.getByRole('button', { name: /^Power (on|off)$/ })
   await expect(power).toHaveAttribute('aria-label', 'Power on')
   await power.evaluate(el => (el as HTMLButtonElement).click())
@@ -111,7 +112,7 @@ test('with reduced motion the DSi is already open and facing front, with the hin
   await page.waitForFunction(() => !!document.querySelector('canvas')?.dataset.phase, null, { timeout: 60_000 })
   // No spin to watch: the very first frame is already the open pose.
   expect(await phase(page)).toBe('open')
-  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __dsiLab?: Lab }).__dsiLab?.introPose), { timeout: 30_000 }).toBe('function')
+  await expect.poll(() => page.evaluate(() => typeof window.__dsiLab?.introPose), { timeout: 30_000 }).toBe('function')
   const p = await pose(page)
   expect(p.yaw).toBeCloseTo(0, 3)
   expect(p.lid).toBeCloseTo(1, 3)
@@ -124,11 +125,11 @@ test('with reduced motion the DSi is already open and facing front, with the hin
  * a mid-spin and an end screenshot.
  */
 const elevation = (page: import('@playwright/test').Page) =>
-  page.evaluate(() => (window as unknown as { __dsiLab: { cameraElevation: () => number } }).__dsiLab.cameraElevation())
+  page.evaluate(() => window.__dsiLab!.cameraElevation!())
 const ready = async (page: import('@playwright/test').Page) => {
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'opening', null, { timeout: 60_000 })
   await expect
-    .poll(() => page.evaluate(() => typeof (window as unknown as { __dsiLab?: { cameraElevation?: unknown } }).__dsiLab?.cameraElevation))
+    .poll(() => page.evaluate(() => typeof window.__dsiLab?.cameraElevation))
     .toBe('function')
 }
 const sizes = [

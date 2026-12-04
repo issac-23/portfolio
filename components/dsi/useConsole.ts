@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import {
   BOOTED_KEY,
@@ -12,6 +12,7 @@ import {
   type Trigger,
 } from './console'
 import { appFromHash, writeHash } from './deepLink'
+import { createInput, type Button, type ButtonHandler, type Report } from './input'
 import { playLaunch, playReturn } from './launch'
 import { getMotion, lessMotion } from './prefs'
 import { railIndex } from './apps'
@@ -85,6 +86,7 @@ function createConsole(env: ConsoleEnv, initial: ConsoleState) {
   let boot: ReturnType<typeof armBoot> | null = null
   const listeners = new Set<() => void>()
   const moves = new Set<MoveListener>()
+  const input = createInput()
 
   const endBoot = () => {
     boot?.stop()
@@ -181,6 +183,22 @@ function createConsole(env: ConsoleEnv, initial: ConsoleState) {
       }
     },
     send,
+    /**
+     * The console's A, B and D-pad: the keys and the 3D model's buttons both
+     * press here, and the screen that is up answers. See input.ts.
+     */
+    press: (b: Button): Report | null => {
+      // Ends the boot, the way any key or tap does, rather than reaching the menu behind it.
+      if (boot) {
+        boot.end()
+        return 'pressed'
+      }
+      return input.press(b)
+    },
+    /** For a screen: answers presses until the returned function is called. */
+    handle: input.handle,
+    /** Hears each press a screen took, with what it reported. */
+    onInput: input.onInput,
     // Ends a boot still running when the page goes away.
     stop: () => boot?.end(),
   }
@@ -219,6 +237,26 @@ export function useConsole(initial: ConsoleState = INITIAL): Console {
   }, [c])
 
   return c
+}
+
+const ConsoleContext = createContext<Console | null>(null)
+
+/** Hands the screens DsiMenu draws the console they are on. */
+export const ConsoleProvider = ConsoleContext.Provider
+
+/**
+ * Answers the console's buttons for as long as the calling screen is mounted,
+ * and returns the press that its own keys go through too, so a key and a tap
+ * on the 3D model reach the same handler and report the same way.
+ */
+export function useButtons(handler: ButtonHandler): (b: Button) => Report | null {
+  const c = useContext(ConsoleContext)
+  const latest = useRef(handler)
+  latest.current = handler
+  useEffect(() => c?.handle(b => latest.current(b)), [c])
+  // Outside a console the keys still work, straight to the handler.
+  const direct = useCallback((b: Button) => latest.current(b), [])
+  return c?.press ?? direct
 }
 
 /**

@@ -39,6 +39,7 @@ import {
 } from 'three'
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useLessMotion } from '@/components/dsi/prefs'
+import { labHooks } from './labHooks'
 import { levelTextures, rng } from './levelTextures'
 
 /**
@@ -1518,9 +1519,7 @@ export default function Level3D({ night: dark, prebuild, onBuilt }: { night: boo
   }, [scene, camera, dark])
   useEffect(() => {
     if (!level) return
-    const w = window as unknown as { __dsiLab?: Record<string, unknown> }
-    const lab = (w.__dsiLab ??= {})
-    lab.levelStats = () => ({ builds, look: dark ? 'night' : 'day', clouds: level.clouds() })
+    labHooks().levelStats = () => ({ builds, look: dark ? 'night' : 'day', clouds: level.clouds() })
   }, [level, dark])
   useEffect(() => {
     if (level) onBuilt()

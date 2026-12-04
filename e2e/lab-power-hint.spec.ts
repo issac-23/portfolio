@@ -1,4 +1,6 @@
 import { expect, test } from './fixtures'
+// Types window.__dsiLab.
+import type {} from '../app/lab/dsi-3d/labHooks'
 
 /**
  * While the 3D lab's console is off, a "Press POWER" pointer sits by the
@@ -6,7 +8,6 @@ import { expect, test } from './fixtures'
  * the rest of the visit, even if the console is switched off again.
  */
 
-type Lab = { powerPoint?: () => { x: number; y: number } | null }
 
 test('the Press POWER hint shows while the console is off and goes once it is on', async ({ page }) => {
   await page.goto('/lab/dsi-3d')
@@ -18,7 +19,7 @@ test('the Press POWER hint shows while the console is off and goes once it is on
   await expect(hint.getByText('Press POWER')).toBeVisible({ timeout: 60_000 })
   await expect(hint).toHaveAttribute('aria-hidden', 'true')
   const gap = await page.evaluate(() => {
-    const at = (window as unknown as { __dsiLab: Lab }).__dsiLab.powerPoint!()!
+    const at = window.__dsiLab!.powerPoint!()!
     const box = document.querySelector('.ph-label')!.getBoundingClientRect()
     return Math.hypot(box.left + box.width / 2 - at.x, box.top + box.height / 2 - at.y)
   })
@@ -40,8 +41,8 @@ test("the system's reduced-motion preference, changed mid-visit, stops the hint'
   const hint = page.getByTestId('power-hint')
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
   await expect(hint.getByText('Press POWER')).toBeVisible({ timeout: 60_000 })
-  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __dsiLab?: { levelStats?: unknown } }).__dsiLab?.levelStats), { timeout: 30_000 }).toBe('function')
-  const clouds = () => page.evaluate(() => (window as unknown as { __dsiLab: { levelStats: () => { clouds: number[][] } } }).__dsiLab.levelStats().clouds)
+  await expect.poll(() => page.evaluate(() => typeof window.__dsiLab?.levelStats), { timeout: 30_000 }).toBe('function')
+  const clouds = () => page.evaluate(() => window.__dsiLab!.levelStats!().clouds)
   await expect(hint).not.toHaveAttribute('data-still')
 
   await page.emulateMedia({ reducedMotion: 'reduce' })

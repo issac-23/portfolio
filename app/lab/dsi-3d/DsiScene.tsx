@@ -32,10 +32,12 @@ import {
 import DsiMenu, { type ScreenNodes } from '@/components/dsi/DsiMenu'
 import { CreditContext } from '@/components/dsi/SettingsApp'
 import ScreenSurface, { deviceAttrs } from '@/components/dsi/ScreenSurface'
+import type { Button } from '@/components/dsi/input'
 import { useConsoleValue, type Console } from '@/components/dsi/useConsole'
 import { lessMotion } from '@/components/dsi/prefs'
 import Level3D, { softwareGL } from './Level3D'
 import { CASES, type CaseKey } from './caseColors'
+import { labHooks, type ButtonSpot } from './labHooks'
 
 // CC-BY-4.0 attribution for the model, shown under System Settings > Credits.
 const CREDIT = {
@@ -90,8 +92,6 @@ const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3)
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 const unit = (t: number) => Math.max(0, Math.min(1, t))
 
-/** The model's own buttons the lab can press, besides POWER. */
-export type ModelButton = 'up' | 'down' | 'left' | 'right' | 'a' | 'b'
 type Kind = 'power' | 'dpad' | 'a' | 'b'
 
 // The mesh behind each pressable button, and the invisible larger target built around it.
@@ -106,50 +106,6 @@ const BUTTONS: { kind: Kind; mesh: string; hit: string; radius: number }[] = [
 ]
 const KIND_OF_NAME = new Map<string, Kind>(BUTTONS.flatMap(b => [[b.mesh, b.kind], [b.hit, b.kind]] as [string, Kind][]))
 const HIT_NAMES = BUTTONS.map(b => b.hit)
-
-const ARROW_KEY: Record<'up' | 'down' | 'left' | 'right', string> = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }
-
-const inScreen = (el: Element | null): el is Element => !!el && el !== document.body && !!el.closest('.dsi-screen')
-
-/** A key press the screens' own document handlers see, as if it came from a keyboard. */
-function sendKey(key: string) {
-  const active = document.activeElement
-  const target = inScreen(active) ? active : document
-  target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
-}
-
-/** The A button: the focused control on a screen is pressed, otherwise the list's current item or the app's first control, otherwise it is START. */
-function pressA() {
-  const active = document.activeElement
-  if (inScreen(active)) {
-    // The rail's arrow buttons keep focus after a tap; A there still launches the selected app.
-    if (active.closest('.dsi-scroller')) {
-      const sel = document.querySelector<HTMLElement>('.dsi-slot[data-sel]')
-      if (sel) {
-        sel.click()
-        return
-      }
-    } else if (active.matches('button, a[href]')) {
-      ;(active as HTMLElement).click()
-      return
-    }
-  }
-  // A tap on the canvas leaves focus on the page, not on a control: use what the screen has selected.
-  const item = document.querySelector<HTMLElement>('.dsi-screen [data-idx][aria-current="true"]')
-  const control = item ?? document.querySelector<HTMLElement>('.dsi-screen .dsi-app-body button:not([disabled]), .dsi-screen .dsi-app-body a[href]')
-  if (control) {
-    control.focus({ preventScroll: true })
-    control.click()
-    return
-  }
-  sendKey('Enter')
-}
-
-type LabHooks = Record<string, unknown>
-const hooks = (): LabHooks => {
-  const w = window as unknown as { __dsiLab?: LabHooks }
-  return (w.__dsiLab ??= {})
-}
 
 // Moulded plastic: a dielectric with a thin glossy skin over a fairly matte body,
 // so the softbox reflections show as crisp streaks on the edges while the
@@ -342,6 +298,8 @@ interface DeviceBits {
   lit: boolean
   freeze: number | null
   onPress: () => void
+  /** The model's A, B or D-pad was pressed. */
+  onButton: (b: Button) => void
   onOpened: () => void
   registerSkip: (skip: () => void) => void
   setTopEl: (el: HTMLDivElement | null) => void
@@ -351,7 +309,7 @@ interface DeviceBits {
   gen: number
 }
 
-function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, setTopEl, setBottomEl, onReady, gen }: DeviceBits) {
+function Device({ drag, still, lit, freeze, onPress, onButton, onOpened, registerSkip, setTopEl, setBottomEl, onReady, gen }: DeviceBits) {
   const { scene } = useGLTF('/models/dsi.glb', false)
   const { camera, gl } = useThree()
   const pivot = useRef<Group>(null)
@@ -565,7 +523,7 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
 
   // For the headless checks: where the power button is on screen.
   useEffect(() => {
-    hooks().powerPoint = () => {
+    labHooks().powerPoint = () => {
       const v = rig.hit.getWorldPosition(new Vector3()).project(camera)
       const r = gl.domElement.getBoundingClientRect()
       return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }
@@ -574,16 +532,16 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
 
   // For the headless checks: where a model button is on screen (A unless told otherwise).
   useEffect(() => {
-    hooks().hitGaps = () => rig.hitGaps
+    labHooks().hitGaps = () => rig.hitGaps
     // How far each invisible target sits from the button it covers, in the model's units (m).
-    hooks().hitOffsets = () =>
+    labHooks().hitOffsets = () =>
       BUTTONS.map(b => {
         const mesh = scene.getObjectByName(b.mesh) as Object3D
         const at = new Box3().setFromObject(mesh).getCenter(new Vector3())
         const off = (rig.hits.get(b.kind) as Mesh).getWorldPosition(new Vector3()).distanceTo(at)
         return { hit: b.hit, off: off / rig.base.getWorldScale(new Vector3()).x }
       })
-    hooks().buttonPoint = (kind: 'a' | 'b' | 'dpad' | 'dpad-up' | 'dpad-down' | 'dpad-left' | 'dpad-right' = 'a') => {
+    labHooks().buttonPoint = (kind: ButtonSpot = 'a') => {
       // The D-pad's arms are 6 mm out from its centre, along the lower screen's right and up.
       const arm = kind.startsWith('dpad-') ? kind.slice(5) : null
       const p = (rig.hits.get(arm ? 'dpad' : (kind as Kind)) as Mesh).getWorldPosition(new Vector3())
@@ -620,9 +578,9 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
 
   // For the headless checks: the opening's pose, without any drag on top.
   useEffect(() => {
-    hooks().introPose = () => ({ yaw: pose.current.yaw, lid: pose.current.lid })
+    labHooks().introPose = () => ({ yaw: pose.current.yaw, lid: pose.current.lid })
     // The camera's angle above the table (from where it sits against where it looks).
-    hooks().cameraElevation = () => {
+    labHooks().cameraElevation = () => {
       const v = camera.position.clone().sub(aim.current)
       return Math.atan2(v.y, v.z)
     }
@@ -709,16 +667,14 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
     return Math.abs(x) >= Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'up' : 'down'
   }
   // One path for a tap on the model and for the tests: only a lit console after the intro answers.
-  const pressButton = (b: ModelButton) => {
+  const pressButton = (b: Button) => {
     if (!openedRef.current || !litRef.current) return
-    if (b === 'a') pressA()
-    else if (b === 'b') sendKey('Escape')
-    else sendKey(ARROW_KEY[b])
+    onButton(b)
   }
   const pressRef = useRef(pressButton)
   pressRef.current = pressButton
   useEffect(() => {
-    hooks().pressButton = (b: ModelButton) => pressRef.current(b)
+    labHooks().pressButton = (b: Button) => pressRef.current(b)
   }, [])
 
   return (
@@ -829,7 +785,7 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
     caseUniforms.uMark.value.set(c.mark)
     caseUniforms.uUse.value = c.key === 'black' ? 0 : 1
     // For the headless checks: the shell's colour as the material has it now, or 'no-shell' if no shell material has compiled the tint.
-    hooks().caseColor = () => (!shellCompiled ? 'no-shell' : caseUniforms.uUse.value ? caseUniforms.uCase.value.getHexString() : 'model')
+    labHooks().caseColor = () => (!shellCompiled ? 'no-shell' : caseUniforms.uUse.value ? caseUniforms.uCase.value.getHexString() : 'model')
   }, [caseKey])
   const drag = useRef<Drag>({ active: false, id: -1, x: 0, y: 0, yaw: 0, pitch: 0 })
   const [software, setSoftware] = useState(false)
@@ -921,6 +877,7 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
           lit={lit}
           freeze={freeze}
           onPress={onPress}
+          onButton={c.press}
           onOpened={onOpened}
           registerSkip={registerSkip}
           setTopEl={setTopEl}

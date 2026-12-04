@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { DsiApp } from './apps'
+import { useButtons } from './useConsole'
 
 const COPIES = 3
 const SETTLE_MS = 320
@@ -131,6 +132,26 @@ export default function AppRail({ apps, onMove, initial = 0, autoFocus, onLaunch
     return true
   }, [N, onMove, place, rebase])
 
+  // The console's buttons, from the keys below or the 3D model's: left and
+  // right move, A starts the selected app wherever focus is.
+  const press = useButtons(b => {
+    if (b === 'a') {
+      launch()
+      return 'pressed'
+    }
+    const d = b === 'right' ? 1 : b === 'left' ? -1 : 0
+    if (!d) return null
+    const hadFocus = !!rail.current?.contains(document.activeElement)
+    if (!select(posRef.current + d)) return 'pressed'
+    // Focus always goes to the middle copy, which is the one assistive tech
+    // can see. The ring is drawn on whichever copy is on screen instead.
+    if (hadFocus) {
+      const node = rail.current?.children[N + mod(posRef.current, N)] as HTMLElement | undefined
+      node?.focus({ preventScroll: true })
+    }
+    return 'moved'
+  })
+
   // Bound to the document, not the rail, so the arrows work from a cold load
   // instead of only once something inside the rail has been focused.
   useEffect(() => {
@@ -138,23 +159,14 @@ export default function AppRail({ apps, onMove, initial = 0, autoFocus, onLaunch
       // Enter with nothing focused is START. Enter on a slot arrives as that
       // button's click instead, so it is left alone here.
       if (e.key === 'Enter' && document.activeElement === document.body) {
-        e.preventDefault()
-        launch()
+        if (press('a')) e.preventDefault()
         return
       }
-      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
-      if (!d || e.metaKey || e.ctrlKey || e.altKey) return
+      const b = e.key === 'ArrowRight' ? 'right' : e.key === 'ArrowLeft' ? 'left' : null
+      if (!b || e.metaKey || e.ctrlKey || e.altKey) return
       const t = e.target as HTMLElement | null
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
-      e.preventDefault()
-
-      const hadFocus = !!rail.current?.contains(document.activeElement)
-      // Focus always goes to the middle copy, which is the one assistive tech
-      // can see. The ring is drawn on whichever copy is on screen instead.
-      if (select(posRef.current + d) && hadFocus) {
-        const node = rail.current?.children[N + mod(posRef.current, N)] as HTMLElement | undefined
-        node?.focus({ preventScroll: true })
-      }
+      if (press(b)) e.preventDefault()
     }
     document.addEventListener('keydown', onKey)
     // Marks the moment the rail is placed and its key listener is attached. During the boot screen this is already set, but the boot
@@ -163,7 +175,7 @@ export default function AppRail({ apps, onMove, initial = 0, autoFocus, onLaunch
     // position, so a slow load reads as slow instead of as mis-centred.
     rail.current?.setAttribute('data-ready', '')
     return () => document.removeEventListener('keydown', onKey)
-  }, [N, select, launch])
+  }, [press])
 
   // The arrow buttons keep focus on themselves, so a screen reader would
   // otherwise never hear what got selected. Keyboard moves already announce
