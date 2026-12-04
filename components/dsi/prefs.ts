@@ -22,7 +22,11 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l)
 }
 
+// Fallback for blocked storage, so a choice still reads back this visit.
+const mem = new Map<string, string | null>()
+
 function read(key: string) {
+  if (mem.has(key)) return mem.get(key) ?? null
   try {
     return localStorage.getItem(key)
   } catch {
@@ -34,8 +38,10 @@ function write(key: string, value: string | null) {
   try {
     if (value === null) localStorage.removeItem(key)
     else localStorage.setItem(key, value)
+    mem.delete(key)
   } catch {
     // Private mode or blocked storage: the choice still applies to this visit.
+    mem.set(key, value)
   }
 }
 

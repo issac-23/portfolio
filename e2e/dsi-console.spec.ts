@@ -174,6 +174,30 @@ test('the arrow keys do not move the rail while an app is launching @desktop-onl
   await sequence(page).toEqual(['menu', 'launching', 'app', 'returning', 'menu'])
 })
 
+test('the arrow buttons and other slots do not move the rail while an app is launching @desktop-only', async ({ page }) => {
+  await openMenu(page)
+  const during = await page.evaluate(
+    () =>
+      new Promise<string | null>(resolve => {
+        const device = document.querySelector('.dsi-device')!
+        const watch = new MutationObserver(() => {
+          if (device.getAttribute('data-console') !== 'launching') return
+          watch.disconnect()
+          document.querySelector<HTMLElement>('[aria-label="Next app"]')!.click()
+          document.querySelector<HTMLElement>('.dsi-slot[data-sel] + .dsi-slot')!.click()
+          resolve(device.getAttribute('data-console'))
+        })
+        watch.observe(device, { attributes: true, attributeFilter: ['data-console'] })
+        document.querySelector<HTMLElement>('.dsi-slot[data-sel]')!.click()
+      }),
+  )
+  expect(during, 'the clicks were sent mid-launch').toBe('launching')
+  await page.locator('.dsi-app-lower').waitFor()
+
+  await page.keyboard.press('Escape')
+  await expectSettledOn(page, APPS[0])
+})
+
 test('a second Escape, and power, are ignored while returning @desktop-only', async ({ page }) => {
   await openApp(page, 'Profile')
   await page.evaluate(() => {

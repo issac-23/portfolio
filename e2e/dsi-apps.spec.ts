@@ -138,6 +138,29 @@ test('Sound shows a song with no Spotify page as plain text', async ({ page }) =
   await expect(songs.nth(1).getByRole('link')).toHaveCount(1)
 })
 
+test('Sound shows a recent song with no Spotify page as plain text', async ({ page }) => {
+  const local = { ...track('Voice Memo'), songUrl: '' }
+  await mockSpotify(page, { isPlaying: false, recentTracks: [local, track('Ivy')], week: WEEK })
+  await openApp(page, 'Nintendo DSi Sound')
+  const recent = page.getByRole('list', { name: 'Recently played' }).locator('> li')
+  await expect(recent).toHaveCount(2)
+  await expect(recent.nth(0)).toContainText('Voice Memo')
+  await expect(recent.nth(0).getByRole('link')).toHaveCount(0)
+  await expect(recent.nth(1).getByRole('link')).toHaveCount(1)
+  await expect(page.locator('a[href=""]')).toHaveCount(0)
+})
+
+test('the plain view shows songs with no Spotify page as plain text', async ({ page }) => {
+  const local = { ...track('Voice Memo'), songUrl: '' }
+  await mockSpotify(page, { isPlaying: true, ...local, recentTracks: [{ ...local, title: 'Old Demo' }, track('Fresh Track')], week: WEEK })
+  await page.goto('/?view=plain')
+  const plain = page.locator('.dsi-plain')
+  await expect(plain.getByText('Now playing: Voice Memo by Someone')).toBeVisible()
+  await expect(plain.getByText('Old Demo by Someone')).toBeVisible()
+  await expect(plain.getByRole('link', { name: 'Fresh Track' })).toHaveCount(1)
+  await expect(page.locator('a[href=""]')).toHaveCount(0)
+})
+
 test('Sound says so when nothing has played this week', async ({ page }) => {
   await mockSpotify(page, {
     isPlaying: false,

@@ -48,7 +48,7 @@ export const SCREENS: Record<AppId, Screen> = {
   projects: {
     top: c => (
       <AppTop>
-        <ProjectDetail project={projects[c.sel]} index={c.sel} />
+        {projects[c.sel] ? <ProjectDetail project={projects[c.sel]} index={c.sel} /> : <p className="dsi-sound-note">Nothing here yet</p>}
       </AppTop>
     ),
     bottom: c => <ProjectList projects={projects} selected={c.sel} onSelect={c.setSel} onBack={c.back} />,
@@ -56,7 +56,7 @@ export const SCREENS: Record<AppId, Screen> = {
   camera: {
     top: c => (
       <AppTop>
-        <PhotoView photo={galleryPhotos[c.sel]} index={c.sel} total={galleryPhotos.length} />
+        {galleryPhotos[c.sel] ? <PhotoView photo={galleryPhotos[c.sel]} index={c.sel} total={galleryPhotos.length} /> : <p className="dsi-sound-note">Nothing here yet</p>}
       </AppTop>
     ),
     bottom: c => <Album photos={galleryPhotos} selected={c.sel} onSelect={c.setSel} onBack={c.back} />,
@@ -72,7 +72,7 @@ export const SCREENS: Record<AppId, Screen> = {
   shelf: {
     top: c => (
       <AppTop>
-        <ShelfItem item={mediaItems[c.sel]} />
+        {mediaItems[c.sel] ? <ShelfItem item={mediaItems[c.sel]} /> : <p className="dsi-sound-note">Nothing here yet</p>}
       </AppTop>
     ),
     bottom: c => <ShelfList items={mediaItems} selected={c.sel} onSelect={c.setSel} onBack={c.back} />,
