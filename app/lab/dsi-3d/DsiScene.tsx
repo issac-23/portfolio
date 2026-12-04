@@ -906,7 +906,8 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
   // Lab-only debug: ?freeze=<ms> pins the opening animation at that moment.
   const freeze = useMemo(() => {
     const v = new URLSearchParams(window.location.search).get('freeze')
-    return v === null ? null : Number(v)
+    const ms = Number(v)
+    return v === null || !Number.isFinite(ms) ? null : ms
   }, [])
   const fps = useMemo(() => Number(new URLSearchParams(window.location.search).get('fps')) || 0, [])
   const [topEl, setTopEl] = useState<HTMLElement | null>(null)
