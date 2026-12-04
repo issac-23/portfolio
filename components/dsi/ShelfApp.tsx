@@ -35,8 +35,9 @@ export function ShelfList({ items, selected, onSelect, onBack }: ShelfListProps)
   return (
     <AppLower
       onBack={onBack}
-      actions={[{ label: 'Open', name: `Open ${item.title} (new tab)`, href: item.url, primary: true }]}
+      actions={item ? [{ label: 'Open', name: `Open ${item.title} (new tab)`, href: item.url, primary: true }] : []}
     >
+      {items.length === 0 && <p className="dsi-sound-note">Nothing here yet</p>}
       <ul className="dsi-cards" ref={list} aria-label="Shelf">
         {items.map((m, i) => (
           <li key={m.url}>
