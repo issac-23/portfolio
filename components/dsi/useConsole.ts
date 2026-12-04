@@ -150,13 +150,17 @@ function createConsole(env: ConsoleEnv, initial: ConsoleState) {
     }
   }
 
-  function send(t: Trigger) {
+  // Whether the console took the trigger, so a caller can ask before it
+  // animates. A move that changes nothing still counts as taken.
+  function send(t: Trigger): boolean {
     const next = move(state, t, env)
-    if (!next || next === state) return
+    if (!next) return false
+    if (next === state) return true
     const prev = state
     state = next
     listeners.forEach(l => l())
     run(prev, next, t)
+    return true
   }
 
   return {
