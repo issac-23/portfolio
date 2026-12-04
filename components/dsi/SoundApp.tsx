@@ -117,17 +117,26 @@ export function SoundLists({ onBack }: { onBack: () => void }) {
         <>
           <h3 className="dsi-list-head">Recently played</h3>
           <ul className="dsi-tracks" aria-label="Recently played">
-            {recent.map(t => (
-              <li key={`${t.title}|${t.artist}`}>
-                <a className="dsi-card" href={t.songUrl} {...externalProps(t.songUrl)}>
+            {recent.map(t => {
+              const inner = (
+                <>
                   <Art src={t.albumImageUrl} size={30} />
                   <span className="dsi-card-text">
                     <b>{t.title}</b>
                     <span>{t.artist}</span>
                   </span>
-                </a>
-              </li>
-            ))}
+                </>
+              )
+              return (
+                <li key={`${t.title}|${t.artist}`}>
+                  {t.songUrl ? (
+                    <a className="dsi-card" href={t.songUrl} {...externalProps(t.songUrl)}>{inner}</a>
+                  ) : (
+                    <div className="dsi-card dsi-card-static">{inner}</div>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         </>
       )}
