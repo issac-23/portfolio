@@ -1761,3 +1761,46 @@ a.dsi-card:focus-visible { outline: 2px solid var(--dsi-start); outline-offset: 
 @media (max-width: 620px) {
   .dsi-boot-mark { font-size: 1.3rem; }
 }
+
+/* ── the 3D DSi (components/dsi/lab) ──
+   The rail's arrow buttons on the 3D model are bigger, since the screens are
+   small on a phone and the model's A/D-pad buttons can step the rail but a
+   finger still taps these. Scoped to .dsi-lab so the 2D console keeps the
+   sizes above. */
+.dsi-lab .dsi-scroller { gap: 6px; }
+.dsi-lab .dsi-scroller button {
+  width: 28px;
+  height: 20px;
+  border-radius: 5px;
+  font-size: 0.7rem;
+}
+/* The shortcuts and the fan-made line float over the scene: the shortcuts top
+   left, across from the case and music controls, the line along the bottom,
+   letting taps through to the model. In the console's face, like on the 2D
+   page; the 3D page's own controls keep the site's. */
+.dsi-lab .dsi-shortcuts {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 50;
+  width: auto;
+  font-family: var(--font-rounded);
+}
+.dsi-lab .dsi-disclaimer {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  z-index: 40;
+  transform: translateX(-50%);
+  font-family: var(--font-rounded);
+  pointer-events: none;
+}
+/* Too narrow for both rows up top: the shortcuts sit centred above the line. */
+@media (max-width: 400px) {
+  .dsi-lab .dsi-shortcuts {
+    top: auto;
+    bottom: 32px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}

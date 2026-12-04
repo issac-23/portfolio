@@ -1,5 +1,6 @@
 import { RESUME_PDF, newTabProps } from '@/data/links'
 import Device from '@/components/dsi/Device'
+import HomeConsole from '@/components/dsi/HomeConsole'
 import PlainView from '@/components/dsi/PlainView'
 import Stage from '@/components/dsi/Stage'
 import ViewLink from '@/components/dsi/ViewLink'
@@ -10,9 +11,9 @@ import { FAN_MADE } from '@/components/dsi/disclaimer'
 export default function DsiPage({ searchParams }: { searchParams: { view?: string } }) {
   if (searchParams.view === 'plain') return <PlainView />
 
-  return (
-    <main className="dsi-stage" id="main-content">
-      <Stage />
+  // The same on both consoles.
+  const lead = (
+    <>
       {/* What a search result or a screen reader should lead with: who, not
           which console. */}
       <h1 className="sr-only">Issac Ip — CS + Economics at Northeastern</h1>
@@ -24,8 +25,24 @@ export default function DsiPage({ searchParams }: { searchParams: { view?: strin
         </a>
         <ViewLink to="plain">Plain view</ViewLink>
       </nav>
-      <Device />
-      <p className="dsi-disclaimer">{FAN_MADE}</p>
-    </main>
+    </>
+  )
+  const disclaimer = <p className="dsi-disclaimer">{FAN_MADE}</p>
+
+  // The 3D DSi; the 2D one where the browser can't draw it.
+  return (
+    <HomeConsole
+      fallback={
+        <main className="dsi-stage" id="main-content">
+          <Stage />
+          {lead}
+          <Device />
+          {disclaimer}
+        </main>
+      }
+      footer={disclaimer}
+    >
+      {lead}
+    </HomeConsole>
   )
 }

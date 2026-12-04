@@ -11,6 +11,8 @@ const nextConfig = {
       // The first portfolio lived at /classic until it was retired. It and
       // anything under it go to the home page.
       { source: '/classic/:path*', destination: '/', permanent: true },
+      // The 3D DSi was a prototype at /lab/dsi-3d before it became the home page.
+      { source: '/lab/dsi-3d', destination: '/', permanent: true },
     ]
   },
   images: {
