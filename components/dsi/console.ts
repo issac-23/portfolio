@@ -55,7 +55,8 @@ export type Trigger =
   /** The address changed. `app` is the one it names, if any, and `slot` its place on the rail. */
   | { type: 'hash'; app: AppId | null; slot: number }
   | { type: 'select'; index: number }
-  | { type: 'railMoved'; index: number }
+  /** The rail asks to move its highlight to `index` in the apps, before it slides. */
+  | { type: 'railTo'; index: number }
 
 /** What the table has to ask of the outside world. */
 export interface ConsoleEnv {
@@ -78,7 +79,10 @@ const to = (s: ConsoleState, phase: Phase): ConsoleState => ({ ...s, phase })
 const openFromHash = (s: ConsoleState, t: Of<'hash'>): ConsoleState | null =>
   t.app ? { phase: 'app', app: t.app, sel: 0, rail: t.slot, refocus: false, moveId: s.moveId } : null
 
-const railMoved = (s: ConsoleState, t: Of<'railMoved'>): ConsoleState => (s.rail === t.index ? s : { ...s, rail: t.index })
+// Only the menu lets the rail move, so it can't slide behind a boot or a
+// launch. Asked before the slide rather than told after it, so `rail` is
+// already right if a launch follows in the same task.
+const railTo = (s: ConsoleState, t: Of<'railTo'>): ConsoleState => (s.rail === t.index ? s : { ...s, rail: t.index })
 
 const select = (s: ConsoleState, t: Of<'select'>): ConsoleState => (s.sel === t.index ? s : { ...s, sel: t.index })
 
@@ -95,19 +99,17 @@ const MOVES: Record<Phase, Row> = {
     bootDone: s => to(s, 'menu'),
     power: s => reset(s, 'off'),
     hash: openFromHash,
-    railMoved,
   },
   menu: {
     arrive: (s, t) => (t.booting ? to(s, 'booting') : null),
     power: s => reset(s, 'off'),
     launch: (s, t) => ({ ...s, phase: 'launching', app: t.app, refocus: false, moveId: s.moveId + 1 }),
     hash: openFromHash,
-    railMoved,
+    railTo,
   },
   launching: {
     launched: (s, t) => (t.moveId === s.moveId ? { ...s, phase: 'app', sel: 0 } : null),
     launchFailed: (s, t) => (t.moveId === s.moveId ? { ...s, phase: 'menu', app: null } : null),
-    railMoved,
   },
   app: {
     back: s => ({ ...s, phase: 'returning', moveId: s.moveId + 1 }),
