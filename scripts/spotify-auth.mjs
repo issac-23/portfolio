@@ -206,12 +206,17 @@ if (!clientSecret) {
   }
 }
 
+// One per run, so the URL fail() reprints for a retry stays valid. A callback
+// without it was not started by this run (CSRF), so it is refused.
+const state = crypto.randomUUID()
+
 const authUrl =
   `https://accounts.spotify.com/authorize` +
   `?client_id=${encodeURIComponent(clientId)}` +
   `&response_type=code` +
   `&redirect_uri=${encodeURIComponent(REDIRECT_URI)}` +
-  `&scope=${encodeURIComponent(SCOPES)}`
+  `&scope=${encodeURIComponent(SCOPES)}` +
+  `&state=${state}`
 
 // The secret is read once at startup, so a wrong one can't be fixed without a restart.
 const BAD_SECRET_HINT =
@@ -244,6 +249,8 @@ const server = http.createServer(async (req, res) => {
     res.end()
     return
   }
+
+  if (url.searchParams.get('state') !== state) return fail(res, 'state mismatch: this callback was not started by this run')
 
   const code = url.searchParams.get('code')
   const error = url.searchParams.get('error')
