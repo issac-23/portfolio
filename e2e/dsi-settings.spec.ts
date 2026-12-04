@@ -96,6 +96,36 @@ test('Reduce motion turns off every effect from then on, and is remembered @desk
   expect(railTransition).toBe('0s')
 })
 
+test.describe('with storage blocked', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      Storage.prototype.setItem = () => { throw new Error('blocked') }
+      Storage.prototype.getItem = () => { throw new Error('blocked') }
+    })
+  })
+
+  test('Theme still cycles Auto, Light Blue, Matte Black @desktop-only', async ({ page }) => {
+    await openApp(page, 'System Settings')
+    const theme = page.getByRole('button', { name: /^Theme/ })
+    await expect(theme).toContainText('Auto')
+    await theme.click()
+    await expect(theme).toContainText('Light Blue')
+    await theme.click()
+    await expect(theme).toContainText('Matte Black')
+    await theme.click()
+    await expect(theme).toContainText('Auto')
+  })
+
+  test('Reduce motion can be turned on and off again @desktop-only', async ({ page }) => {
+    await openApp(page, 'System Settings')
+    const sw = page.getByRole('switch', { name: 'Reduce motion' })
+    await sw.click()
+    await expect(sw).toHaveAttribute('aria-checked', 'true')
+    await sw.click()
+    await expect(sw).toHaveAttribute('aria-checked', 'false')
+  })
+})
+
 test('Plain view opens from Settings, is remembered, and the DSi is one link away @desktop-only', async ({ page }) => {
   await mockSpotifyQuiet(page)
   await openApp(page, 'System Settings')
