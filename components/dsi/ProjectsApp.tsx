@@ -61,15 +61,16 @@ export function ProjectList({ projects, selected, onSelect, onBack }: ProjectLis
   return (
     <AppLower
       onBack={onBack}
-      actions={[
+      actions={project ? [
         project.url
           ? { label: 'Open', name: `Open ${project.title} (new tab)`, href: project.url, primary: true }
           : { label: 'Open', unavailable: NO_LIVE_LINK },
         project.github
           ? { label: 'GitHub', name: `${project.title} on GitHub (new tab)`, href: project.github }
           : { label: 'GitHub', unavailable: 'No repo' },
-      ]}
+      ] : []}
     >
+      {projects.length === 0 && <p className="dsi-sound-note">Nothing here yet</p>}
       <ul className="dsi-cards" ref={list} aria-label="Game cards">
         {projects.map((p, i) => (
           <li key={p.title}>

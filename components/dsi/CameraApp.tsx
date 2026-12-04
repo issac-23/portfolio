@@ -45,8 +45,9 @@ export function Album({ photos, selected, onSelect, onBack }: AlbumProps) {
   return (
     <AppLower
       onBack={onBack}
-      actions={[{ label: 'Full size', name: 'Full size photo (new tab)', href: photo.src, external: true }]}
+      actions={photo ? [{ label: 'Full size', name: 'Full size photo (new tab)', href: photo.src, external: true }] : []}
     >
+      {photos.length === 0 && <p className="dsi-sound-note">Nothing here yet</p>}
       <ul className="dsi-album" ref={grid} aria-label="Album">
         {photos.map((p, i) => (
           <li key={p.src}>
