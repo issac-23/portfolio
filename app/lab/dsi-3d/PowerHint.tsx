@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { useMotion } from '@/components/dsi/prefs'
+import { useEffect, useRef } from 'react'
+import { useLessMotion } from '@/components/dsi/prefs'
 
 type Lab = { powerPoint?: () => { x: number; y: number } | null }
 
@@ -21,13 +21,8 @@ const ROOM_LEFT = 215
 export default function PowerHint() {
   const anchor = useRef<HTMLDivElement>(null)
   const label = useRef<HTMLSpanElement>(null)
-  // The device's preference is read once; the lab's own Reduce motion setting is followed live.
-  const [deviceStill, setDeviceStill] = useState(true)
-  useEffect(() => {
-    setDeviceStill(window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-  }, [])
-  const motion = useMotion()
-  const still = deviceStill || motion === 'reduce'
+  // Live, so the nudge stops (and resumes) when the setting or the system preference changes.
+  const still = useLessMotion()
 
   useEffect(() => {
     let raf = 0

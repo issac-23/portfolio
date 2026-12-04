@@ -38,7 +38,7 @@ import {
   Vector3,
 } from 'three'
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { useMotion } from '@/components/dsi/prefs'
+import { useLessMotion } from '@/components/dsi/prefs'
 import { levelTextures, rng } from './levelTextures'
 
 /**
@@ -314,7 +314,7 @@ function litShader<M extends MeshStandardMaterial>(m: M, u: LightU, ibl = false)
 /** Levels built since the page loaded (lab debug: a cold visit should build one). */
 let builds = 0
 
-function build(still: boolean, v: View, dark: boolean, tilt: number, lite = false) {
+function build(v: View, dark: boolean, tilt: number, lite = false) {
   builds++
   const P = dark ? NIGHT : DAY
   const T = levelTextures()
@@ -1368,7 +1368,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number, lite = fals
   // The level lives on layer 1, which the camera also draws: the contact shadow's depth pass (layer 0 only) skips it.
   root.traverse(o => o.layers.set(1))
 
-  // Slow drift: the clouds slide sideways and wrap round, coins turn, water runs, mist rises. Still stays still.
+  // Slow drift: the clouds slide sideways and wrap round, coins turn, water runs, mist rises. Level3D skips it while less motion is asked for.
   const m = new Matrix4()
   const q = new Quaternion()
   const pos = new Vector3()
@@ -1399,7 +1399,7 @@ function build(still: boolean, v: View, dark: boolean, tilt: number, lite = fals
     T.fall.offset.y = (T.fall.offset.y + dt * 0.7) % 1
     setMist(clock)
   }
-  return { root, placeDsiShadow, clouds: () => clouds.map(c => c.p.map(n => Math.round(n * 100) / 100)), drift: still ? null : drift, dispose: () => {
+  return { root, placeDsiShadow, clouds: () => clouds.map(c => c.p.map(n => Math.round(n * 100) / 100)), drift, dispose: () => {
       // The instance buffers go with each InstancedMesh; the rest only hold tracked geometry and materials. The painted textures are cached, so they stay.
       instances.forEach(mm => mm.dispose())
       toDispose.forEach(o => o.dispose())
@@ -1411,12 +1411,12 @@ type Level = ReturnType<typeof build>
 // How long a resize must have stopped changing the layout before the level is built again for it.
 const SETTLE_MS = 150
 
-/** The 3D level behind the DSi. `still` freezes its drift (reduced motion). */
-export default function Level3D({ still, night: dark, prebuild, onBuilt }: { still: boolean; night: boolean; prebuild: boolean; onBuilt: () => void }) {
+/** The 3D level behind the DSi. Its drift stops while less motion is asked for. */
+export default function Level3D({ night: dark, prebuild, onBuilt }: { night: boolean; prebuild: boolean; onBuilt: () => void }) {
   const { scene, camera, gl } = useThree()
   // Read off the context here, not from DsiScene's state, which can land after the first build and so build the level twice.
   const software = useMemo(() => softwareGL(gl.getContext()), [gl])
-  const motion = useMotion()
+  const less = useLessMotion()
   // Rounded, so dragging a window edge does not rebuild the level at every step.
   const liveAspect = useThree(st => Math.round((st.size.width / Math.max(1, st.size.height)) * 20) / 20)
   // The scene fits the camera to the DSi after this renders, so the camera's real position
@@ -1486,18 +1486,18 @@ export default function Level3D({ still, night: dark, prebuild, onBuilt }: { sti
   // Nothing is built until the camera's poses are known, so the page does not pay for a throw-away first build.
   // Each look (day, night) is built once per layout and kept, so switching theme only swaps which one is shown; the other
   // one is built a moment after the first, while nothing is happening.
-  const store = useMemo(() => (builtCam ? { day: null as Level | null, night: null as Level | null, still, v: view.v, tilt: view.tilt, lite: software } : null), [still, view, builtCam, software])
+  const store = useMemo(() => (builtCam ? { day: null as Level | null, night: null as Level | null, v: view.v, tilt: view.tilt, lite: software } : null), [view, builtCam, software])
   const level = useMemo(() => {
     if (!store) return null
     const k = dark ? 'night' : 'day'
-    return (store[k] ??= build(store.still, store.v, dark, store.tilt, store.lite))
+    return (store[k] ??= build(store.v, dark, store.tilt, store.lite))
   }, [store, dark])
   useEffect(() => {
     if (!store || !prebuild) return
     const other = dark ? 'day' : 'night'
     if (store[other]) return
     const id = window.setTimeout(() => {
-      store[other] ??= build(store.still, store.v, !dark, store.tilt, store.lite)
+      store[other] ??= build(store.v, !dark, store.tilt, store.lite)
     }, 1500)
     return () => window.clearTimeout(id)
   }, [store, dark, prebuild])
@@ -1536,11 +1536,11 @@ export default function Level3D({ still, night: dark, prebuild, onBuilt }: { sti
   useFrame((_, dt) => {
     readPoses()
     level?.placeDsiShadow(camera as PerspectiveCamera)
-    // Both looks keep moving, so a switch shows the clouds and coins where they are. Reduce motion, switched on in
-    // System Settings, stops them where they are.
-    if (motion === 'reduce') return
-    store?.day?.drift?.(Math.min(dt, 0.1))
-    store?.night?.drift?.(Math.min(dt, 0.1))
+    // Both looks keep moving, so a switch shows the clouds and coins where they are. Less motion, asked for mid-visit
+    // by System Settings or the system, stops them where they are; they resume when it is lifted.
+    if (less) return
+    store?.day?.drift(Math.min(dt, 0.1))
+    store?.night?.drift(Math.min(dt, 0.1))
   })
 
   return (

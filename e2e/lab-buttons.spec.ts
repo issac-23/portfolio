@@ -239,8 +239,8 @@ test('System Settings ends in a Credits row with the model attribution on the up
   await expect(page.locator('main > p', { hasText: 'This work is based on' })).toHaveCount(0)
 })
 
-test('Reduce motion switched on in the lab System Settings stops the clouds drifting at once', async ({ page }) => {
-  // Not openLab: with the device asking for reduced motion the level is built still, and nothing would drift to stop.
+test('Reduce motion switched on in the lab System Settings stops the clouds drifting at once, and off lets them go again', async ({ page }) => {
+  // Not openLab: with the device asking for reduced motion the level is still from the start, and nothing would drift to stop.
   await page.goto('/lab/dsi-3d')
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
   await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __dsiLab?: Lab }).__dsiLab?.pressButton), { timeout: 30_000 }).toBe('function')
@@ -264,4 +264,11 @@ test('Reduce motion switched on in the lab System Settings stops the clouds drif
   const stopped = await clouds()
   await page.waitForTimeout(1500)
   expect(await clouds()).toEqual(stopped)
+
+  await sw.evaluate(el => (el as HTMLButtonElement).click())
+  await expect(sw).toHaveAttribute('aria-checked', 'false')
+  await page.waitForTimeout(300)
+  const resumed = await clouds()
+  await page.waitForTimeout(1500)
+  expect(await clouds(), 'the clouds drift again').not.toEqual(resumed)
 })
