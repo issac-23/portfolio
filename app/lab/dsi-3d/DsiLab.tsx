@@ -200,11 +200,12 @@ export default function DsiLab() {
   const registerSkip = useCallback((fn: () => void) => {
     skipIntro.current = fn
   }, [])
-  // The test flag follows the live scene, so a visit after navigating back starts unwired.
+  // The test hooks follow the live scene, so a visit after navigating back starts unwired, and the old renderer and
+  // level are not kept alive by them; the remounted scene sets them again.
   useEffect(
     () => () => {
       const w = window as unknown as { __dsiLab?: Record<string, unknown> }
-      if (w.__dsiLab) w.__dsiLab.powerReady = false
+      w.__dsiLab = { powerReady: false }
     },
     [],
   )
