@@ -1,8 +1,7 @@
 'use client'
 
-import { useRef } from 'react'
-import { NO_LIVE_LINK, statusLabels, type Project } from '@/data/projects'
-import { AppLower, useListNav } from './screen'
+import { NO_LIVE_LINK, projects, statusLabels, type Project } from '@/data/projects'
+import { listApp } from './ListApp'
 
 // Cartridge label colours, cycled. A project has no artwork of its own, so
 // its card gets a colour and its initial, the way an unlabelled card would.
@@ -23,7 +22,7 @@ function CardArt({ project, index }: { project: Project; index: number }) {
 }
 
 /** Upper screen: everything about the card under the cursor. */
-export function ProjectDetail({ project, index }: { project: Project; index: number }) {
+function ProjectDetail({ project, index }: { project: Project; index: number }) {
   return (
     <div className="dsi-detail">
       <div className="dsi-detail-head">
@@ -41,55 +40,36 @@ export function ProjectDetail({ project, index }: { project: Project; index: num
   )
 }
 
-interface ProjectListProps {
-  projects: Project[]
-  selected: number
-  onSelect: (index: number) => void
-  onBack: () => void
-}
-
 /**
- * Lower screen: the game card select. A list you move through, with the
- * actions for the selected card along the bottom where the DSi put its
- * buttons. It scrolls inside the screen, never the page.
+ * The game card select: a list you move through, with the actions for the
+ * selected card along the bottom where the DSi put its buttons, and the card
+ * itself on the top screen.
  */
-export function ProjectList({ projects, selected, onSelect, onBack }: ProjectListProps) {
-  const list = useRef<HTMLUListElement>(null)
-  const project = projects[selected]
-  const { itemProps } = useListNav({ container: list, count: projects.length, selected, onSelect })
-
-  return (
-    <AppLower
-      onBack={onBack}
-      actions={project ? [
-        project.url
-          ? { label: 'Open', name: `Open ${project.title} (new tab)`, href: project.url, primary: true }
-          : { label: 'Open', unavailable: NO_LIVE_LINK },
-        project.github
-          ? { label: 'GitHub', name: `${project.title} on GitHub (new tab)`, href: project.github }
-          : { label: 'GitHub', unavailable: 'No repo' },
-      ] : []}
-    >
-      {projects.length === 0 && <p className="dsi-sound-note">Nothing here yet</p>}
-      <ul className="dsi-cards" ref={list} aria-label="Game cards">
-        {projects.map((p, i) => (
-          <li key={p.title}>
-            <button
-              type="button"
-              className="dsi-card"
-              onClick={() => onSelect(i)}
-              {...itemProps(i)}
-            >
-              <CardArt project={p} index={i} />
-              <span className="dsi-card-text">
-                <b>{p.title}</b>
-                <span>{p.tags.slice(0, 3).join(' · ')}</span>
-              </span>
-              <span className="dsi-card-status">{statusLabels[p.status]}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </AppLower>
-  )
-}
+export const projectsApp = listApp({
+  items: projects,
+  key: p => p.title,
+  top: (p, i) => <ProjectDetail project={p} index={i} />,
+  list: { label: 'Game cards', className: 'dsi-cards' },
+  row: {
+    className: 'dsi-card',
+    content: (p, i) => (
+      <>
+        <CardArt project={p} index={i} />
+        <span className="dsi-card-text">
+          <b>{p.title}</b>
+          <span>{p.tags.slice(0, 3).join(' · ')}</span>
+        </span>
+        <span className="dsi-card-status">{statusLabels[p.status]}</span>
+      </>
+    ),
+  },
+  actions: p => [
+    p.url
+      ? { label: 'Open', name: `Open ${p.title} (new tab)`, href: p.url, primary: true }
+      : { label: 'Open', unavailable: NO_LIVE_LINK },
+    p.github
+      ? { label: 'GitHub', name: `${p.title} on GitHub (new tab)`, href: p.github }
+      : { label: 'GitHub', unavailable: 'No repo' },
+  ],
+  empty: 'Nothing here yet',
+})
