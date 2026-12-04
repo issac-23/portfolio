@@ -61,6 +61,8 @@ test.describe('with the boot screen on', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await expect(html(page)).toHaveAttribute('data-boot', '')
+    // The 2D console mounts once the page has found no WebGL, after the first paint.
+    await page.locator('.dsi-boot-mark').first().waitFor({ state: 'attached' })
     // The global reduced-motion rule would make these 0.01ms.
     const durations = await page.evaluate(() =>
       ['.dsi-boot', '.dsi-boot-mark'].map(s => getComputedStyle(document.querySelector(s)!).animationDuration),

@@ -2,7 +2,7 @@ name: lab
 
 # The 3D lab's specs are skipped on every PR (see playwright.config.ts), so
 # this runs them once a week and on demand, to catch shared code breaking
-# /lab/dsi-3d. One worker: the scene renders in software WebGL here, and two
+# the 3D DSi at /. One worker: the scene renders in software WebGL here, and two
 # pages at once starved each other until the tests timed out.
 on:
   schedule:

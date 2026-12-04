@@ -14,7 +14,7 @@ const phase = (page: import('@playwright/test').Page) =>
   page.evaluate(() => document.querySelector('canvas')?.dataset.phase ?? null)
 
 test('frozen at 0 ms the DSi is shut and facing away, with no hint', async ({ page }) => {
-  await page.goto('/lab/dsi-3d?freeze=0')
+  await page.goto('/?freeze=0')
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'opening', null, { timeout: 60_000 })
   await expect.poll(() => page.evaluate(() => typeof window.__dsiLab?.introPose)).toBe('function')
   const p = await pose(page)
@@ -24,7 +24,7 @@ test('frozen at 0 ms the DSi is shut and facing away, with no hint', async ({ pa
 })
 
 test('frozen mid-spin the DSi is turned part of the way round and still shut', async ({ page }) => {
-  await page.goto('/lab/dsi-3d?freeze=1100')
+  await page.goto('/?freeze=1100')
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'opening', null, { timeout: 60_000 })
   await expect.poll(() => page.evaluate(() => typeof window.__dsiLab?.introPose)).toBe('function')
   const p = await pose(page)
@@ -35,7 +35,7 @@ test('frozen mid-spin the DSi is turned part of the way round and still shut', a
 })
 
 test('the intro ends open, facing front, and only then shows the hint', async ({ page }) => {
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   const hint = page.getByText('Press POWER')
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'opening', null, { timeout: 60_000 })
   // Watch the whole intro: the hint never shows while the phase is still 'opening'.
@@ -64,7 +64,7 @@ test('the intro ends open, facing front, and only then shows the hint', async ({
 })
 
 test('once open, the screen panels stay unseen until POWER, so the black screens keep their size', async ({ page }) => {
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
   const seen = () =>
     page.evaluate(() => [...document.querySelectorAll('.dsi-screen')].map(el => getComputedStyle(el).visibility))
@@ -76,7 +76,7 @@ test('once open, the screen panels stay unseen until POWER, so the black screens
 
 test('POWER pressed during the intro ends it at once, facing front and open, and the console comes on', async ({ page }) => {
   // Frozen at 0 ms the intro would never end by itself: only the press can finish it.
-  await page.goto('/lab/dsi-3d?freeze=0')
+  await page.goto('/?freeze=0')
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'opening', null, { timeout: 60_000 })
   await expect.poll(() => page.evaluate(() => typeof window.__dsiLab?.introPose), { timeout: 30_000 }).toBe('function')
   const power = page.getByRole('button', { name: /^Power (on|off)$/ })
@@ -95,7 +95,7 @@ test('POWER pressed during the intro ends it at once, facing front and open, and
 })
 
 test('POWER pressed as soon as the button exists, before the scene has drawn, still ends open and lit', async ({ page }) => {
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   const power = page.getByRole('button', { name: /^Power (on|off)$/ })
   await power.waitFor({ state: 'attached', timeout: 60_000 })
   // The page owns the console, so a press reaches it once the page has hydrated (it sets __dsiLab then). Press exactly once.
@@ -108,7 +108,7 @@ test('POWER pressed as soon as the button exists, before the scene has drawn, st
 
 test('with reduced motion the DSi is already open and facing front, with the hint', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await page.waitForFunction(() => !!document.querySelector('canvas')?.dataset.phase, null, { timeout: 60_000 })
   // No spin to watch: the very first frame is already the open pose.
   expect(await phase(page)).toBe('open')
@@ -143,19 +143,19 @@ for (const size of sizes) {
     const shots = process.env.LAB_SHOTS
     const snap = (tag: string) => (shots ? page.screenshot({ path: `${shots}/intro-rise-${size.name}-${tag}.png` }) : undefined)
 
-    await page.goto('/lab/dsi-3d?freeze=0')
+    await page.goto('/?freeze=0')
     await ready(page)
     expect(await elevation(page)).toBeCloseTo(0.7, 3)
     await snap('start')
 
-    await page.goto('/lab/dsi-3d?freeze=1100')
+    await page.goto('/?freeze=1100')
     await ready(page)
     const mid = await elevation(page)
     expect(mid).toBeGreaterThan(0.7 + 0.01)
     expect(mid).toBeLessThan(0.95 - 0.01)
     await snap('mid-spin')
 
-    await page.goto('/lab/dsi-3d')
+    await page.goto('/')
     await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
     expect(await elevation(page)).toBeCloseTo(0.95, 3)
     await expect(page.getByText('Press POWER')).toBeVisible({ timeout: 60_000 })

@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test'
+import type { Options } from './e2e/fixtures'
 
 // Each checkout gets its own port, derived from where it lives on disk. With a
 // shared default, a second checkout's next start (a git worktree, say) was
@@ -37,7 +38,8 @@ const PORT = Number(
  *
  * Run `npm run build` first, or use `npm run test:e2e`, which does both.
  */
-// The /lab specs render a 3D scene. Headless Chromium draws WebGL in software
+// The lab specs render the 3D DSi at / with WebGL on; the rest stub it out and
+// get the 2D console (e2e/fixtures.ts). Headless Chromium draws WebGL in software
 // (SwiftShader) unless told otherwise, which starves the page on CI runners and
 // loads a laptop more than the rest of the suite together. They run only on
 // demand: E2E_LAB=1 (or `npm run test:e2e:lab`) runs just them.
@@ -54,11 +56,11 @@ const GPU_ARGS = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist']
 const LAB_PROJECTS = [
   {
     name: 'lab',
-    use: { viewport: { width: 800, height: 600 }, ...(LAB_GPU ? { launchOptions: { args: GPU_ARGS } } : {}) },
+    use: { webgl: true, viewport: { width: 800, height: 600 }, ...(LAB_GPU ? { launchOptions: { args: GPU_ARGS } } : {}) },
   },
 ]
 
-export default defineConfig({
+export default defineConfig<Options>({
   testDir: './e2e',
   ...(lab ? { testMatch: LAB_SPECS } : { testIgnore: LAB_SPECS }),
   // One limit for the whole lab instead of a 90 s guess in each spec.
