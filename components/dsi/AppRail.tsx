@@ -11,8 +11,13 @@ const mod = (n: number, m: number) => ((n % m) + m) % m
 
 interface AppRailProps {
   apps: readonly DsiApp[]
-  /** Reports the selected app's index into `apps`, not the slot index. */
-  onChange?: (index: number) => void
+  /**
+   * Asked before the selection moves, with the target's index into `apps`,
+   * not the slot index. False keeps the rail where it is, so it can't slide
+   * behind a boot or a launch. Starting an app needs no such check: the
+   * console only takes a launch from the menu.
+   */
+  onMove?: (index: number) => boolean
   /** Index into `apps` to start on, so coming back from an app lands where it left. */
   initial?: number
   /** Take focus on mount. Used on the way back from an app, never on first load. */
@@ -23,11 +28,6 @@ interface AppRailProps {
    * out of the one on screen rather than a hidden copy.
    */
   onLaunch?: (index: number, icon: HTMLElement) => void
-  /**
-   * Whether the console is showing the menu. Keys are ignored while it isn't,
-   * so the rail can't move behind a launch or start a second one.
-   */
-  live?: boolean
 }
 
 /**
@@ -42,25 +42,15 @@ interface AppRailProps {
  * two are scenery, so a screen reader hears eight apps rather than
  * twenty-four.
  */
-export default function AppRail({ apps, onChange, initial = 0, autoFocus, onLaunch, live = true }: AppRailProps) {
+export default function AppRail({ apps, onMove, initial = 0, autoFocus, onLaunch }: AppRailProps) {
   const N = apps.length
   const [pos, setPos] = useState(N + initial)
   const posRef = useRef(N + initial)
   const animate = useRef(false)
   const settle = useRef<ReturnType<typeof setTimeout>>()
   const rail = useRef<HTMLDivElement>(null)
-  // Read through a ref so the key listener sees the state committed with the
-  // launch, without being torn down and re-added on every phase change.
-  const liveRef = useRef(live)
-  useLayoutEffect(() => {
-    liveRef.current = live
-  }, [live])
 
   const logical = mod(pos, N)
-
-  useEffect(() => {
-    onChange?.(logical)
-  }, [logical, onChange])
 
   const centre = (anim: boolean) => {
     const el = rail.current
@@ -125,7 +115,11 @@ export default function AppRail({ apps, onChange, initial = 0, autoFocus, onLaun
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Every move goes through here, so this one question to the console covers
+  // the keys, the arrow buttons and the slots. The console answers from its
+  // own current state, so a key sent in the same task as a launch is refused.
   const select = useCallback((target: number) => {
+    if (onMove?.(mod(target, N)) === false) return false
     const delta = target - posRef.current
     // Pull back into the middle copy before moving, not only after. Waiting
     // for the settle timer alone lets a held arrow key, which repeats faster
@@ -134,15 +128,13 @@ export default function AppRail({ apps, onChange, initial = 0, autoFocus, onLaun
     place(posRef.current + delta, true)
     clearTimeout(settle.current)
     settle.current = setTimeout(rebase, SETTLE_MS)
-  }, [place, rebase])
+    return true
+  }, [N, onMove, place, rebase])
 
   // Bound to the document, not the rail, so the arrows work from a cold load
   // instead of only once something inside the rail has been focused.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Not while the console is launching, booting or returning: the rail
-      // would move behind the animation, or start a second launch.
-      if (!liveRef.current) return
       // Enter with nothing focused is START. Enter on a slot arrives as that
       // button's click instead, so it is left alone here.
       if (e.key === 'Enter' && document.activeElement === document.body) {
@@ -157,10 +149,9 @@ export default function AppRail({ apps, onChange, initial = 0, autoFocus, onLaun
       e.preventDefault()
 
       const hadFocus = !!rail.current?.contains(document.activeElement)
-      select(posRef.current + d)
       // Focus always goes to the middle copy, which is the one assistive tech
       // can see. The ring is drawn on whichever copy is on screen instead.
-      if (hadFocus) {
+      if (select(posRef.current + d) && hadFocus) {
         const node = rail.current?.children[N + mod(posRef.current, N)] as HTMLElement | undefined
         node?.focus({ preventScroll: true })
       }
@@ -179,10 +170,8 @@ export default function AppRail({ apps, onChange, initial = 0, autoFocus, onLaun
   // through focus, so only the buttons write to the live region.
   const [announce, setAnnounce] = useState('')
   const step = (d: number) => {
-    if (!liveRef.current) return
     const app = apps[mod(posRef.current + d, N)]
-    select(posRef.current + d)
-    setAnnounce(`${app.name}, ${app.publisher}`)
+    if (select(posRef.current + d)) setAnnounce(`${app.name}, ${app.publisher}`)
   }
 
   const current = apps[logical]
@@ -211,10 +200,7 @@ export default function AppRail({ apps, onChange, initial = 0, autoFocus, onLaun
           // Tapping the selected app starts it; tapping any other selects it.
           // Compared by app, not slot, so Enter on the focused middle copy
           // still launches while the rail is mid-slide on another copy.
-          onClick={() => {
-            if (i === mod(posRef.current, N)) launch()
-            else if (liveRef.current) select(n)
-          }}
+          onClick={() => (i === mod(posRef.current, N) ? launch() : select(n))}
         >
           <span
             className="dsi-ico"

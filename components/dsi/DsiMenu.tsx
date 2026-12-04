@@ -31,7 +31,7 @@ export default function DsiMenu({ initial, shell = deviceShell }: DsiMenuProps =
   const launch = useCallback((index: number, icon: HTMLElement) => send({ type: 'launch', app: APPS[index].id, icon }), [send])
   const back = useCallback(() => send({ type: 'back' }), [send])
   const setSel = useCallback((index: number) => send({ type: 'select', index }), [send])
-  const railMoved = useCallback((index: number) => send({ type: 'railMoved', index }), [send])
+  const railTo = useCallback((index: number) => send({ type: 'railTo', index }), [send])
   // Off closes whatever is open, so switching on always lands on the menu with
   // the rail back on Profile. The boot screen plays again unless motion is off.
   const togglePower = useCallback(() => send({ type: 'power' }), [send])
@@ -63,7 +63,7 @@ export default function DsiMenu({ initial, shell = deviceShell }: DsiMenuProps =
     ),
     bottom: (
       <div className="dsi-lower">
-        <AppRail apps={APPS} initial={state.rail} autoFocus={state.refocus} onChange={railMoved} onLaunch={launch} live={state.phase === 'menu'} />
+        <AppRail apps={APPS} initial={state.rail} autoFocus={state.refocus} onMove={railTo} onLaunch={launch} />
       </div>
     ),
   })

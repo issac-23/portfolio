@@ -145,44 +145,30 @@ test('a second launch, and power, are ignored while a launch is running @desktop
   await sequence(page).toEqual(['menu', 'launching', 'app'])
 })
 
-test('the arrow keys do not move the rail while an app is launching @desktop-only', async ({ page }) => {
+test('the arrow keys, the arrow buttons and the other slots do not move the rail while an app is launching @desktop-only', async ({ page }) => {
   await openMenu(page)
-  // The keys go out in the same task that paints `launching`, from the
-  // observer that sees it, so they land mid-launch every time. The launch
-  // needs frames and timers to finish, so it cannot get there first.
+  // The keys and clicks go out in the same task that paints `launching`, from
+  // the observer that sees it, so they land mid-launch every time. The launch
+  // needs frames and timers to finish, so it cannot get there first. The
+  // phases themselves are in unit/console.test.ts; this checks that each way
+  // of moving the rail asks the console first.
   const during = await page.evaluate(
     () =>
       new Promise<string | null>(resolve => {
         const device = document.querySelector('.dsi-device')!
+        // Any slot gaining or losing data-sel while launching is the rail moving.
+        const moves: string[] = []
+        ;(window as unknown as { __railMoves: string[] }).__railMoves = moves
+        new MutationObserver(r => moves.push(...r.map(m => (m.target as HTMLElement).getAttribute('aria-label') ?? 'copy'))).observe(
+          document.querySelector('.dsi-rail')!,
+          { subtree: true, attributes: true, attributeFilter: ['data-sel'] },
+        )
         const watch = new MutationObserver(() => {
           if (device.getAttribute('data-console') !== 'launching') return
           watch.disconnect()
           for (const key of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowRight']) {
             document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
           }
-          resolve(device.getAttribute('data-console'))
-        })
-        watch.observe(device, { attributes: true, attributeFilter: ['data-console'] })
-        document.querySelector<HTMLElement>('.dsi-slot[data-sel]')!.click()
-      }),
-  )
-  expect(during, 'the keys were sent mid-launch').toBe('launching')
-  await page.locator('.dsi-app-lower').waitFor()
-
-  await page.keyboard.press('Escape')
-  await expectSettledOn(page, APPS[0])
-  await sequence(page).toEqual(['menu', 'launching', 'app', 'returning', 'menu'])
-})
-
-test('the arrow buttons and other slots do not move the rail while an app is launching @desktop-only', async ({ page }) => {
-  await openMenu(page)
-  const during = await page.evaluate(
-    () =>
-      new Promise<string | null>(resolve => {
-        const device = document.querySelector('.dsi-device')!
-        const watch = new MutationObserver(() => {
-          if (device.getAttribute('data-console') !== 'launching') return
-          watch.disconnect()
           document.querySelector<HTMLElement>('[aria-label="Next app"]')!.click()
           document.querySelector<HTMLElement>('.dsi-slot[data-sel] + .dsi-slot')!.click()
           resolve(device.getAttribute('data-console'))
@@ -191,11 +177,14 @@ test('the arrow buttons and other slots do not move the rail while an app is lau
         document.querySelector<HTMLElement>('.dsi-slot[data-sel]')!.click()
       }),
   )
-  expect(during, 'the clicks were sent mid-launch').toBe('launching')
+  expect(during, 'the keys and clicks were sent mid-launch').toBe('launching')
   await page.locator('.dsi-app-lower').waitFor()
+  const moves = await page.evaluate(() => (window as unknown as { __railMoves: string[] }).__railMoves)
+  expect(moves, 'the rail never moved during the launch').toEqual([])
 
   await page.keyboard.press('Escape')
   await expectSettledOn(page, APPS[0])
+  await sequence(page).toEqual(['menu', 'launching', 'app', 'returning', 'menu'])
 })
 
 test('a second Escape, and power, are ignored while returning @desktop-only', async ({ page }) => {
