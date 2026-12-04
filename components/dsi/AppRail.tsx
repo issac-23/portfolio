@@ -179,6 +179,7 @@ export default function AppRail({ apps, onChange, initial = 0, autoFocus, onLaun
   // through focus, so only the buttons write to the live region.
   const [announce, setAnnounce] = useState('')
   const step = (d: number) => {
+    if (!liveRef.current) return
     const app = apps[mod(posRef.current + d, N)]
     select(posRef.current + d)
     setAnnounce(`${app.name}, ${app.publisher}`)
@@ -210,7 +211,10 @@ export default function AppRail({ apps, onChange, initial = 0, autoFocus, onLaun
           // Tapping the selected app starts it; tapping any other selects it.
           // Compared by app, not slot, so Enter on the focused middle copy
           // still launches while the rail is mid-slide on another copy.
-          onClick={() => (i === mod(posRef.current, N) ? launch() : select(n))}
+          onClick={() => {
+            if (i === mod(posRef.current, N)) launch()
+            else if (liveRef.current) select(n)
+          }}
         >
           <span
             className="dsi-ico"
