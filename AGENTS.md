@@ -4,7 +4,7 @@ Issac's personal portfolio site, built with Next.js App Router, TypeScript and
 Tailwind. The DSi lives at `/`. The first portfolio that used to be at
 `/classic` is retired, and `/classic` redirects to `/`.
 
-`npm run check` runs lint, the e2e type-check, then `test:e2e`, and local e2e
+`npm run check` runs lint, the e2e and unit type-checks, `test:unit`, then `test:e2e`, and local e2e
 runs queue behind each other through a lock in the temp dir, and drop to 2 workers
 when the CPU is already busy (set E2E_WORKERS to override). Tests are mostly E2E. A few unit tests in `unit/` (node:test, no
 extra dependency) cover the Spotify route and the weekly counts: run them with

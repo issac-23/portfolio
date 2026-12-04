@@ -29,6 +29,8 @@ jobs:
       # Lint before build: it is the fastest signal and does not need a server.
       - run: npm run lint
 
+      - run: npm run typecheck:unit
+
       - run: npm run test:unit
 
       - run: npm run build
