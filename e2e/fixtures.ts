@@ -31,7 +31,10 @@ export const test = base.extend<{ expectedErrors: RegExp[]; boot: boolean; conso
         if (expectedErrors.some(re => re.test(m.text()))) return
         errors.push(m.text())
       })
-      page.on('pageerror', e => errors.push(e.message))
+      page.on('pageerror', e => {
+        if (expectedErrors.some(re => re.test(e.message))) return
+        errors.push(e.message)
+      })
       await use(errors)
       expect(errors, 'no console errors or uncaught exceptions').toEqual([])
     },

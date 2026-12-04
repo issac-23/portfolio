@@ -10,7 +10,7 @@
  * than overwritten, so nothing is destroyed.
  */
 import sharp from 'sharp'
-import { readdir, mkdir, stat, readFile, unlink, writeFile, access } from 'node:fs/promises'
+import { readdir, mkdir, stat, readFile, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 const DIR = 'public/photos/gallery'
@@ -27,14 +27,15 @@ const files = (await readdir(DIR, { withFileTypes: true }))
 const results = []
 const skipped = []
 
-const exists = (p) => access(p).then(() => true, () => false)
+// Stems, not names: a.png is backed up as a.png but its output is a.jpg.
+const backedUp = new Set((await readdir(BACKUP)).map((n) => path.parse(n).name))
 
 for (const name of files) {
   const src = path.join(DIR, name)
 
   // Already processed: a backup means DIR holds the optimized copy. Re-encoding
   // it would lose quality and clobber the true original in _originals.
-  if (await exists(path.join(BACKUP, name))) {
+  if (backedUp.has(path.parse(name).name)) {
     const meta = await sharp(await readFile(src)).metadata()
     skipped.push({ file: name, width: meta.width, height: meta.height })
     continue

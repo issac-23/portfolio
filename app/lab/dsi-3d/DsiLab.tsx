@@ -1,12 +1,12 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createChiptune, type Chiptune } from '@/components/dsi/lab/chiptune'
 import { createSfx, type Cue } from '@/components/dsi/lab/sfx'
 import { CASES, CASE_STORE, type CaseKey } from './caseColors'
 import LoadingScreen from './LoadingScreen'
+import NoWebGL from './NoWebGL'
 import PowerHint from './PowerHint'
 
 // three, the model and the whole DSi UI load only in the browser, and only on this route. The loading screen below covers the wait.
@@ -200,11 +200,12 @@ export default function DsiLab() {
   const registerSkip = useCallback((fn: () => void) => {
     skipIntro.current = fn
   }, [])
-  // The test flag follows the live scene, so a visit after navigating back starts unwired.
+  // The test hooks follow the live scene, so a visit after navigating back starts unwired, and the old renderer and
+  // level are not kept alive by them; the remounted scene sets them again.
   useEffect(
     () => () => {
       const w = window as unknown as { __dsiLab?: Record<string, unknown> }
-      if (w.__dsiLab) w.__dsiLab.powerReady = false
+      w.__dsiLab = { powerReady: false }
     },
     [],
   )
@@ -244,13 +245,7 @@ export default function DsiLab() {
       <link rel="preload" href="/models/dsi.glb" as="fetch" crossOrigin="anonymous" fetchPriority="low" />
       {webgl === false ? (
         <div className={`absolute inset-0 grid place-items-center px-6 text-center text-sm ${night ? 'text-[#c3ccd2]' : 'text-[#0e4155]'}`}>
-          <p>
-            This browser can&apos;t show the 3D DSi (WebGL is off or unavailable).{' '}
-            <Link href="/" className="underline">
-              The regular DSi home page
-            </Link>{' '}
-            has everything in it.
-          </p>
+          <NoWebGL />
         </div>
       ) : webgl ? (
         <DsiScene night={night} prebuild={SHOW_THEME_BUTTON} caseKey={caseKey} onPress={press} register={register} onLit={setLit} lit={lit} onCue={cue} onOpened={onOpened} registerSkip={registerSkip} onProgress={onProgress} onReady={onReady} />

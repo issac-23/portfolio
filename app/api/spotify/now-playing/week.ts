@@ -23,7 +23,8 @@ export interface Week {
 export function toItemTrack(t: any): WeekTrack {
   return {
     title: t.name ?? '',
-    artist: (t.artists ?? []).map((a: any) => a.name).join(', '),
+    // An episode has no artists; its show stands in, so it reads "X by <show>".
+    artist: t.artists ? t.artists.map((a: any) => a.name).join(', ') : t.show?.name ?? '',
     album: t.album?.name ?? t.show?.name ?? '',
     albumImageUrl: t.album?.images?.[0]?.url ?? t.images?.[0]?.url ?? '',
     songUrl: t.external_urls?.spotify ?? '',
