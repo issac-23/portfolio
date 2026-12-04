@@ -290,6 +290,9 @@ function ScreenPanel({ frame, container, setEl }: { frame: Frame; container: Obj
   )
 }
 
+// How long the shader compile may go without one more program ready before the scene starts anyway.
+const STALL_MS = 15_000
+
 /**
  * Compiles every shader the scene needs before its first frame, without blocking the page where the browser can
  * (KHR_parallel_shader_compile), and reports how many are done. Compiled on first draw instead, they held the page
@@ -299,35 +302,45 @@ function Precompile({ onProgress, onDone }: { onProgress: (share: number) => voi
   const { gl, scene, camera } = useThree()
   useEffect(() => {
     let live = true
+    let finished = false
+    let readyCount = -1
+    let stall = 0
+    const done = () => {
+      if (finished) return
+      finished = true
+      window.clearInterval(id)
+      window.clearTimeout(stall)
+      if (live) onDone()
+    }
+    // compileAsync never settles if a material is disposed mid-poll (a resize rebuilds the level) or the context is
+    // lost, so the scene goes ahead anyway once nothing more has compiled for a while.
+    const wait = () => {
+      window.clearTimeout(stall)
+      stall = window.setTimeout(done, STALL_MS)
+    }
     const tick = () => {
       // three's own programs (the types call them WebGL's), each with a non-blocking isReady().
       const programs = (gl.info.programs ?? []) as unknown as { isReady: () => boolean }[]
-      if (programs.length) onProgress(programs.filter(p => p.isReady()).length / programs.length)
+      if (!programs.length) return
+      const n = programs.filter(p => p.isReady()).length
+      onProgress(n / programs.length)
+      if (n > readyCount) {
+        readyCount = n
+        wait()
+      }
     }
     const id = window.setInterval(tick, 50)
-    const done = () => {
-      window.clearInterval(id)
-      if (live) onDone()
-    }
     // A failed compile still draws (three logs the error then), so the scene is never held back for good.
     gl.compileAsync(scene, camera).then(done, done)
+    wait()
     return () => {
       live = false
       window.clearInterval(id)
+      window.clearTimeout(stall)
     }
     // Once, for the scene as first mounted.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  return null
-}
-
-/** Lab-only debug (?fps=4): renders on a slow timer, for software-GL headless runs. */
-function Ticker({ fps }: { fps: number }) {
-  const invalidate = useThree(s => s.invalidate)
-  useEffect(() => {
-    const id = setInterval(invalidate, 1000 / fps)
-    return () => clearInterval(id)
-  }, [fps, invalidate])
   return null
 }
 
@@ -342,9 +355,11 @@ interface DeviceBits {
   setTopEl: (el: HTMLDivElement | null) => void
   setBottomEl: (el: HTMLDivElement | null) => void
   onReady: () => void
+  /** Bumped when the WebGL context comes back, so the soft shadow is drawn again. */
+  gen: number
 }
 
-function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, setTopEl, setBottomEl, onReady }: DeviceBits) {
+function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, setTopEl, setBottomEl, onReady, gen }: DeviceBits) {
   const { scene } = useGLTF('/models/dsi.glb', false)
   const { camera, gl } = useThree()
   const pivot = useRef<Group>(null)
@@ -717,7 +732,7 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
   return (
     <>
       {/* Soft shadow where the DSi meets the table. Redrawn while the DSi moves, then once more at rest (a re-render resets its frame count). */}
-      <ContactShadows position={[0, rig.floor - 0.005, 0]} scale={9} resolution={512} far={1.6} blur={2.6} opacity={0.55} color="#1b2a35" frames={moving ? Infinity : 1} />
+      <ContactShadows key={gen} position={[0, rig.floor - 0.005, 0]} scale={9} resolution={512} far={1.6} blur={2.6} opacity={0.55} color="#1b2a35" frames={moving ? Infinity : 1} />
       <group ref={pivot} scale={rig.scale}>
       <primitive
         object={scene}
@@ -881,11 +896,15 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
   // Lab-only debug: ?freeze=<ms> pins the opening animation at that moment.
   const freeze = useMemo(() => {
     const v = new URLSearchParams(window.location.search).get('freeze')
-    return v === null ? null : Number(v)
+    const ms = Number(v)
+    return v === null || !Number.isFinite(ms) ? null : ms
   }, [])
-  const fps = useMemo(() => Number(new URLSearchParams(window.location.search).get('fps')) || 0, [])
   const [topEl, setTopEl] = useState<HTMLElement | null>(null)
   const [bottomEl, setBottomEl] = useState<HTMLElement | null>(null)
+  const [gen, setGen] = useState(0)
+  // The canvas's context-restored listener, dropped with the scene.
+  const restored = useRef<AbortController | null>(null)
+  useEffect(() => () => restored.current?.abort(), [])
   const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v))
 
   const shell = useCallback(
@@ -924,20 +943,25 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
       }}
     >
       <Canvas
-        frameloop={!compiled ? 'never' : fps ? 'demand' : 'always'}
+        frameloop={compiled ? 'always' : 'never'}
         // Software GL fills every pixel on the CPU, so there it draws fewer of them (a little softer; about a fifth off each frame headless).
         dpr={software ? 0.75 : [1, 2]}
-        onCreated={({ gl }) => setSoftware(softwareGL(gl.getContext()))}
+        onCreated={({ gl }) => {
+          setSoftware(softwareGL(gl.getContext()))
+          // A restored context has lost what was drawn once (the environment map, the resting shadow): draw them again.
+          restored.current?.abort()
+          restored.current = new AbortController()
+          gl.domElement.addEventListener('webglcontextrestored', () => setGen(g => g + 1), { signal: restored.current.signal })
+        }}
         camera={{ position: [0, 2.6, 6.2], fov: 30 }}
         gl={{ alpha: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.05, outputColorSpace: SRGBColorSpace }}
       >
-        {fps > 0 && <Ticker fps={fps} />}
         <Level3D still={still} night={night} prebuild={prebuild} onBuilt={levelBuilt} />
         {/* Studio lighting. A low key from the left rakes across the plastic so edges and engraving catch it; the rest of the light is in the environment below, as a few hard-edged softboxes whose reflections run along the edges. Almost no flat fill, so the black stays black and keeps its shape. */}
         <hemisphereLight args={['#eaf4ff', '#8fa7b8', 0.08]} />
         <directionalLight position={[-5, 2.6, 2.2]} intensity={0.9} color="#fff6ea" />
         <directionalLight position={[4, 3, 4]} intensity={0.25} color="#dcecff" />
-        <Environment resolution={256}>
+        <Environment key={gen} resolution={256}>
           {/* a long box overhead and behind: the sheen on the lid and the top faces */}
           <Lightformer form="rect" intensity={11} position={[0, 6, -2.5]} scale={[14, 0.7, 1]} color="#ffffff" />
           {/* tall strips either side: thin highlights down the side edges and the hinge's ends */}
@@ -961,6 +985,7 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
           setTopEl={setTopEl}
           setBottomEl={setBottomEl}
           onReady={onReady}
+          gen={gen}
         />
         {/* Last, and once the level is built, so its meshes, sky and fog are already on the scene: the shaders are compiled for them. */}
         {levelUp && <Precompile onProgress={shaders} onDone={onCompiled} />}
