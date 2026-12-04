@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { aggregateWeek, toItemTrack } from '../app/api/spotify/now-playing/week'
+import { derive } from '../components/useNowPlaying'
 
 const NOW = Date.parse('2026-06-10T12:00:00.000Z')
 const HOUR = 60 * 60 * 1000
@@ -205,5 +206,37 @@ describe('toItemTrack', () => {
 
   test('a track keeps its artists', () => {
     assert.equal(toItemTrack(play('Song', ['A', 'B'], 0).track).artist, 'A, B')
+  })
+
+  test('a local file has no songUrl key, not an empty one', () => {
+    const t = toItemTrack({ name: 'Voice Memo', artists: [{ name: 'Me' }], is_local: true, external_urls: {} })
+    assert.equal('songUrl' in t, false)
+    assert.equal('songUrl' in toItemTrack({ name: 'No urls field', artists: [] }), false)
+  })
+
+  test('an episode with no link has no songUrl key', () => {
+    const t = toItemTrack({ name: 'Ep 2', show: { name: 'The Show' } })
+    assert.equal(t.artist, 'The Show')
+    assert.equal('songUrl' in t, false)
+  })
+})
+
+describe('derive', () => {
+  const base = { title: 'Now', artist: 'A', album: 'B', albumImageUrl: '' }
+
+  test('the playing track passes its link through', () => {
+    const s = derive({ isPlaying: true, ...base, songUrl: 'https://open.spotify.com/track/n' })
+    assert.equal(s.kind === 'playing' && s.track.songUrl, 'https://open.spotify.com/track/n')
+  })
+
+  test('a playing track with no link stays without one', () => {
+    const s = derive({ isPlaying: true, ...base })
+    assert.equal(s.kind === 'playing' && 'songUrl' in s.track, false)
+  })
+
+  test('recent tracks are passed through untouched', () => {
+    const local = { ...base, title: 'Voice Memo' }
+    const s = derive({ isPlaying: false, recentTracks: [local] })
+    assert.deepEqual(s.kind === 'last' && s.track, local)
   })
 })
