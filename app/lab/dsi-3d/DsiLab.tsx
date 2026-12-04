@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { INITIAL } from '@/components/dsi/console'
 import { createChiptune, type Chiptune } from '@/components/dsi/lab/chiptune'
-import { cuesFor } from '@/components/dsi/lab/cues'
+import { cuesFor, pressCue } from '@/components/dsi/lab/cues'
 import { createSfx, type Cue } from '@/components/dsi/lab/sfx'
 import { useConsole, useConsoleValue } from '@/components/dsi/useConsole'
 import { CASES, CASE_STORE, type CaseKey } from './caseColors'
@@ -201,30 +201,15 @@ export default function DsiLab() {
 
   // Each move's sounds, as the console makes it.
   useEffect(() => c.onMove((prev, next, t) => cuesFor(prev, next, t).forEach(cue)), [c, cue])
-  // The arrow keys' sounds, read off what the rail and the lists already do.
-  // shortcut: guessed from the DOM 60 ms after the key, since a press past a
-  // list's end is no console move; make bumps moves to retire this.
-  useEffect(() => {
-    // The list the arrow keys move is the one whose items carry data-idx
-    // (useListNav's contract), on whichever screen it is; the top screen's own
-    // aria-current marks are not that list. Items can be images with no text,
-    // so the position is what is compared.
-    const current = () => document.querySelector('.dsi-screen [data-idx][aria-current="true"]')?.getAttribute('data-idx') ?? null
-    const onKey = (e: KeyboardEvent) => {
-      if (!/^Arrow(Left|Right|Up|Down)$/.test(e.key) || e.metaKey || e.ctrlKey || e.altKey) return
-      const p = c.get().phase
-      if (p === 'menu' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) cue('move')
-      else if (p === 'app') {
-        // A list item stayed current: pressed past the end.
-        const before = current()
-        if (before === null) return
-        setTimeout(() => cue(current() === before ? 'bump' : 'move'), 60)
-      }
-    }
-    // Capture phase, so `before` is read ahead of the list's own key handler.
-    document.addEventListener('keydown', onKey, true)
-    return () => document.removeEventListener('keydown', onKey, true)
-  }, [c, cue])
+  // The D-pad's sounds, from what the rail or a list reports for each press, from a key or the model.
+  useEffect(
+    () =>
+      c.onInput((_b, r) => {
+        const k = pressCue(r)
+        if (k) cue(k)
+      }),
+    [c, cue],
+  )
 
   const registerSkip = useCallback((fn: () => void) => {
     skipIntro.current = fn

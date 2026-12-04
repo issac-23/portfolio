@@ -32,6 +32,7 @@ import {
 import DsiMenu, { type ScreenNodes } from '@/components/dsi/DsiMenu'
 import { CreditContext } from '@/components/dsi/SettingsApp'
 import ScreenSurface, { deviceAttrs } from '@/components/dsi/ScreenSurface'
+import type { Button } from '@/components/dsi/input'
 import { useConsoleValue, type Console } from '@/components/dsi/useConsole'
 import { lessMotion } from '@/components/dsi/prefs'
 import Level3D, { softwareGL } from './Level3D'
@@ -91,8 +92,6 @@ const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3)
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 const unit = (t: number) => Math.max(0, Math.min(1, t))
 
-/** The model's own buttons the lab can press, besides POWER. */
-export type ModelButton = 'up' | 'down' | 'left' | 'right' | 'a' | 'b'
 type Kind = 'power' | 'dpad' | 'a' | 'b'
 
 // The mesh behind each pressable button, and the invisible larger target built around it.
@@ -107,44 +106,6 @@ const BUTTONS: { kind: Kind; mesh: string; hit: string; radius: number }[] = [
 ]
 const KIND_OF_NAME = new Map<string, Kind>(BUTTONS.flatMap(b => [[b.mesh, b.kind], [b.hit, b.kind]] as [string, Kind][]))
 const HIT_NAMES = BUTTONS.map(b => b.hit)
-
-const ARROW_KEY: Record<'up' | 'down' | 'left' | 'right', string> = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }
-
-const inScreen = (el: Element | null): el is Element => !!el && el !== document.body && !!el.closest('.dsi-screen')
-
-/** A key press the screens' own document handlers see, as if it came from a keyboard. */
-function sendKey(key: string) {
-  const active = document.activeElement
-  const target = inScreen(active) ? active : document
-  target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
-}
-
-/** The A button: the focused control on a screen is pressed, otherwise the list's current item or the app's first control, otherwise it is START. */
-function pressA() {
-  const active = document.activeElement
-  if (inScreen(active)) {
-    // The rail's arrow buttons keep focus after a tap; A there still launches the selected app.
-    if (active.closest('.dsi-scroller')) {
-      const sel = document.querySelector<HTMLElement>('.dsi-slot[data-sel]')
-      if (sel) {
-        sel.click()
-        return
-      }
-    } else if (active.matches('button, a[href]')) {
-      ;(active as HTMLElement).click()
-      return
-    }
-  }
-  // A tap on the canvas leaves focus on the page, not on a control: use what the screen has selected.
-  const item = document.querySelector<HTMLElement>('.dsi-screen [data-idx][aria-current="true"]')
-  const control = item ?? document.querySelector<HTMLElement>('.dsi-screen .dsi-app-body button:not([disabled]), .dsi-screen .dsi-app-body a[href]')
-  if (control) {
-    control.focus({ preventScroll: true })
-    control.click()
-    return
-  }
-  sendKey('Enter')
-}
 
 // Moulded plastic: a dielectric with a thin glossy skin over a fairly matte body,
 // so the softbox reflections show as crisp streaks on the edges while the
@@ -337,6 +298,8 @@ interface DeviceBits {
   lit: boolean
   freeze: number | null
   onPress: () => void
+  /** The model's A, B or D-pad was pressed. */
+  onButton: (b: Button) => void
   onOpened: () => void
   registerSkip: (skip: () => void) => void
   setTopEl: (el: HTMLDivElement | null) => void
@@ -346,7 +309,7 @@ interface DeviceBits {
   gen: number
 }
 
-function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, setTopEl, setBottomEl, onReady, gen }: DeviceBits) {
+function Device({ drag, still, lit, freeze, onPress, onButton, onOpened, registerSkip, setTopEl, setBottomEl, onReady, gen }: DeviceBits) {
   const { scene } = useGLTF('/models/dsi.glb', false)
   const { camera, gl } = useThree()
   const pivot = useRef<Group>(null)
@@ -704,16 +667,14 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
     return Math.abs(x) >= Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'up' : 'down'
   }
   // One path for a tap on the model and for the tests: only a lit console after the intro answers.
-  const pressButton = (b: ModelButton) => {
+  const pressButton = (b: Button) => {
     if (!openedRef.current || !litRef.current) return
-    if (b === 'a') pressA()
-    else if (b === 'b') sendKey('Escape')
-    else sendKey(ARROW_KEY[b])
+    onButton(b)
   }
   const pressRef = useRef(pressButton)
   pressRef.current = pressButton
   useEffect(() => {
-    labHooks().pressButton = (b: ModelButton) => pressRef.current(b)
+    labHooks().pressButton = (b: Button) => pressRef.current(b)
   }, [])
 
   return (
@@ -916,6 +877,7 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
           lit={lit}
           freeze={freeze}
           onPress={onPress}
+          onButton={c.press}
           onOpened={onOpened}
           registerSkip={registerSkip}
           setTopEl={setTopEl}
