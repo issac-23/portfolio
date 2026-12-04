@@ -1,17 +1,11 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
-import type { Week } from '@/app/api/spotify/now-playing/week'
+import type { Week, WeekTrack } from '@/app/api/spotify/now-playing/week'
 
 export type { Week, WeekTrack } from '@/app/api/spotify/now-playing/week'
 
-export interface Track {
-  title: string
-  artist: string
-  album: string
-  albumImageUrl: string
-  songUrl: string
-}
+export type Track = WeekTrack
 
 /**
  * What the listener is doing, as every screen needs to say it. Screens pick
@@ -51,7 +45,7 @@ export type ListeningWeek =
 const TOP_ARTISTS = 3
 const TOP_TRACKS = 5
 
-function deriveWeek(w: Week | undefined): ListeningWeek {
+export function deriveWeek(w: Week | undefined): ListeningWeek {
   if (!w) return { kind: 'loading' }
   if (w.plays <= 0) return { kind: 'empty' }
   return {
@@ -86,7 +80,7 @@ function dedupe(tracks: Track[]) {
   })
 }
 
-function derive(body: NowPlayingBody): Listening {
+export function derive(body: NowPlayingBody): Listening {
   const recent = dedupe(body.recentTracks ?? [])
   if (body.isPlaying && body.title) {
     const track: Track = {
@@ -94,7 +88,7 @@ function derive(body: NowPlayingBody): Listening {
       artist: body.artist ?? '',
       album: body.album ?? '',
       albumImageUrl: body.albumImageUrl ?? '',
-      songUrl: body.songUrl ?? '',
+      ...(body.songUrl ? { songUrl: body.songUrl } : {}),
     }
     return { kind: 'playing', track, recent }
   }
