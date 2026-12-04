@@ -13,11 +13,11 @@ import {
 } from './console'
 import { appFromHash, writeHash } from './deepLink'
 import { playLaunch, playReturn } from './launch'
-import { chosenLessMotion, lessMotion } from './prefs'
+import { getMotion, lessMotion } from './prefs'
 import { railIndex } from './apps'
 
 // Rules b and c from console.ts. They read different settings on purpose.
-const replaysBoot = () => !chosenLessMotion()
+const replaysBoot = () => getMotion() !== 'reduce'
 const animates = () => !lessMotion()
 
 const ENV: ConsoleEnv = { replaysBoot }

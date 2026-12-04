@@ -69,14 +69,22 @@ export function setMotion(choice: MotionChoice) {
   emit()
 }
 
-/** True when the System Settings switch asks for less motion. The device's own preference is not counted: the boot only fades, so it plays under that. */
-export function chosenLessMotion() {
-  return document.documentElement.dataset.motion === 'reduce'
+const REDUCED = '(prefers-reduced-motion: reduce)'
+
+/** True when either the DSi's setting or the system asks for less motion. Rule c in console.ts, and the lab's. */
+export function lessMotion() {
+  return getMotion() === 'reduce' || window.matchMedia(REDUCED).matches
 }
 
-/** True when either the device or the setting asks for less motion. */
-export function lessMotion() {
-  return document.documentElement.dataset.motion === 'reduce' || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+// Follows both sources: the setting's own listeners and the system's media query.
+const subscribeLess = (l: () => void) => {
+  const mq = window.matchMedia(REDUCED)
+  mq.addEventListener('change', l)
+  const off = subscribe(l)
+  return () => {
+    mq.removeEventListener('change', l)
+    off()
+  }
 }
 
 export function useTheme() {
@@ -85,6 +93,11 @@ export function useTheme() {
 
 export function useMotion() {
   return useSyncExternalStore(subscribe, getMotion, () => 'auto' as MotionChoice)
+}
+
+/** lessMotion, kept live: re-renders when the setting or the system preference changes mid-visit. */
+export function useLessMotion() {
+  return useSyncExternalStore(subscribeLess, lessMotion, () => false)
 }
 
 /**

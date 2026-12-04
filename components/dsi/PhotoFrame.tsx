@@ -3,7 +3,7 @@
 import Image from 'next/image'
 import { useEffect, useRef, useState } from 'react'
 import { PHOTO_STAGE_SIZES, photoLabel, type GalleryPhoto } from '@/data/gallery'
-import { lessMotion, useMotion } from './prefs'
+import { useLessMotion } from './prefs'
 
 const INTERVAL = 5000
 // Each photo fades in over 0.6s (.dsi-photo-shot). Clicks closer together
@@ -25,8 +25,8 @@ export default function PhotoFrame({ photos }: { photos: GalleryPhoto[] }) {
   const [paused, setPaused] = useState(false)
   const [hidden, setHidden] = useState(false)
   const lastChange = useRef(0)
-  // Re-checked when System Settings changes the motion choice mid-visit.
-  const motion = useMotion()
+  // Live: System Settings or the system preference can change mid-visit.
+  const less = useLessMotion()
 
   useEffect(() => {
     const sync = () => setHidden(document.visibilityState === 'hidden')
@@ -38,13 +38,13 @@ export default function PhotoFrame({ photos }: { photos: GalleryPhoto[] }) {
   // A timeout per photo, so a click also restarts the 5s.
   useEffect(() => {
     if (paused || hidden || photos.length < 2) return
-    if (lessMotion()) return
+    if (less) return
     const id = setTimeout(() => {
       lastChange.current = performance.now()
       setI(n => (n + 1) % photos.length)
     }, INTERVAL)
     return () => clearTimeout(id)
-  }, [i, paused, hidden, photos.length, motion])
+  }, [i, paused, hidden, photos.length, less])
 
   const photo = photos[i]
   if (!photo) return <div className="dsi-photo" />
