@@ -5,7 +5,8 @@ export interface WeekTrack {
   artist: string
   album: string
   albumImageUrl: string
-  songUrl: string
+  /** Absent when Spotify gives no link (a local file); never ''. */
+  songUrl?: string
 }
 
 export interface Week {
@@ -27,7 +28,7 @@ export function toItemTrack(t: any): WeekTrack {
     artist: t.artists ? t.artists.map((a: any) => a.name).join(', ') : t.show?.name ?? '',
     album: t.album?.name ?? t.show?.name ?? '',
     albumImageUrl: t.album?.images?.[0]?.url ?? t.images?.[0]?.url ?? '',
-    songUrl: t.external_urls?.spotify ?? '',
+    ...(t.external_urls?.spotify ? { songUrl: t.external_urls.spotify as string } : {}),
   }
 }
 
