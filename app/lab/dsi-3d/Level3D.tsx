@@ -1399,13 +1399,11 @@ function build(still: boolean, v: View, dark: boolean, tilt: number, lite = fals
     T.fall.offset.y = (T.fall.offset.y + dt * 0.7) % 1
     setMist(clock)
   }
-  const meshes: Mesh[] = []
-  root.traverse(o => ((o as Mesh).isMesh || (o as Points).isPoints) && meshes.push(o as Mesh))
-  return { root, placeDsiShadow, dsiShadowState: () => ({ visible: dsiShadow.visible, pos: dsiShadow.position.toArray(), scale: dsiShadow.scale.toArray(), parentVisible: dsiShadow.parent === root }),  cloudTops: clouds.map(c => { const q = toScreen([c.p[0], c.p[1] + 1.7 * (c.s as number[])[0], c.p[2]]); return [Math.round(q.x * 100) / 100, Math.round(q.y * 100) / 100] }), landmark: lm ? [Math.round(lm.cx), Math.round(lm.k * 100) / 100] : null, clouds: () => clouds.map(c => c.p.map(n => Math.round(n * 100) / 100)), drift: still ? null : drift, dispose: () => {
+  return { root, placeDsiShadow, clouds: () => clouds.map(c => c.p.map(n => Math.round(n * 100) / 100)), drift: still ? null : drift, dispose: () => {
       // The instance buffers go with each InstancedMesh; the rest only hold tracked geometry and materials. The painted textures are cached, so they stay.
       instances.forEach(mm => mm.dispose())
       toDispose.forEach(o => o.dispose())
-    }, triangles: meshes.reduce((t, mesh) => t + ((mesh.geometry.index?.count ?? mesh.geometry.getAttribute('position').count) / 3) * ((mesh as InstancedMesh).count ?? 1), 0), draws: meshes.length, perMesh: meshes.map(mesh => Math.round(((mesh.geometry.index?.count ?? mesh.geometry.getAttribute('position').count) / 3) * ((mesh as InstancedMesh).count ?? 1))) }
+    } }
 }
 
 type Level = ReturnType<typeof build>
@@ -1522,18 +1520,8 @@ export default function Level3D({ still, night: dark, prebuild, onBuilt }: { sti
     if (!level) return
     const w = window as unknown as { __dsiLab?: Record<string, unknown> }
     const lab = (w.__dsiLab ??= {})
-    lab.levelStats = () => ({ builds, software, look: dark ? 'night' : 'day', looks: [!!store?.day, !!store?.night], draws: level.draws, triangles: level.triangles, clouds: level.clouds(), landmark: level.landmark, shadow: level.dsiShadowState(), cloudTops: level.cloudTops, perMesh: level.perMesh })
-    // Lab-only debug: where the ray through a screen point (NDC) meets the level's ground, in the level's own units.
-    lab.groundAt = (nx: number, ny: number) => {
-      level.root.updateWorldMatrix(true, false)
-      camera.updateMatrixWorld()
-      const rc = new Raycaster()
-      rc.setFromCamera(new Vector2(nx, ny), camera)
-      rc.ray.applyMatrix4(new Matrix4().copy(level.root.matrixWorld).invert())
-      const hit = rc.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), 0), new Vector3())
-      return hit ? [hit.x, hit.z].map(n => Math.round(n * 10) / 10) : null
-    }
-  }, [camera, level, store, dark, software])
+    lab.levelStats = () => ({ builds, look: dark ? 'night' : 'day', clouds: level.clouds() })
+  }, [level, dark])
   useEffect(() => {
     if (level) onBuilt()
   }, [level, onBuilt])

@@ -344,16 +344,6 @@ function Precompile({ onProgress, onDone }: { onProgress: (share: number) => voi
   return null
 }
 
-/** Lab-only debug (?fps=4): renders on a slow timer, for software-GL headless runs. */
-function Ticker({ fps }: { fps: number }) {
-  const invalidate = useThree(s => s.invalidate)
-  useEffect(() => {
-    const id = setInterval(invalidate, 1000 / fps)
-    return () => clearInterval(id)
-  }, [fps, invalidate])
-  return null
-}
-
 interface DeviceBits {
   drag: MutableRefObject<Drag>
   still: boolean
@@ -909,7 +899,6 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
     const ms = Number(v)
     return v === null || !Number.isFinite(ms) ? null : ms
   }, [])
-  const fps = useMemo(() => Number(new URLSearchParams(window.location.search).get('fps')) || 0, [])
   const [topEl, setTopEl] = useState<HTMLElement | null>(null)
   const [bottomEl, setBottomEl] = useState<HTMLElement | null>(null)
   const [gen, setGen] = useState(0)
@@ -954,7 +943,7 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
       }}
     >
       <Canvas
-        frameloop={!compiled ? 'never' : fps ? 'demand' : 'always'}
+        frameloop={compiled ? 'always' : 'never'}
         // Software GL fills every pixel on the CPU, so there it draws fewer of them (a little softer; about a fifth off each frame headless).
         dpr={software ? 0.75 : [1, 2]}
         onCreated={({ gl }) => {
@@ -967,7 +956,6 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
         camera={{ position: [0, 2.6, 6.2], fov: 30 }}
         gl={{ alpha: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.05, outputColorSpace: SRGBColorSpace }}
       >
-        {fps > 0 && <Ticker fps={fps} />}
         <Level3D still={still} night={night} prebuild={prebuild} onBuilt={levelBuilt} />
         {/* Studio lighting. A low key from the left rakes across the plastic so edges and engraving catch it; the rest of the light is in the environment below, as a few hard-edged softboxes whose reflections run along the edges. Almost no flat fill, so the black stays black and keeps its shape. */}
         <hemisphereLight args={['#eaf4ff', '#8fa7b8', 0.08]} />
