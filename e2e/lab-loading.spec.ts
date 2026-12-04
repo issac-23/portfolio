@@ -97,3 +97,20 @@ test.describe('a window resized while the shaders compile', () => {
     await expect(page.getByRole('progressbar')).toHaveCount(0, { timeout: 10_000 })
   })
 })
+
+test.describe('a model that fails to load', () => {
+  // The aborted request, and the loader's error as React reports it on its way to the lab's error page.
+  // One pattern: Playwright would read a two-item array here as a value plus fixture options.
+  test.use({ expectedErrors: [/net::ERR_FAILED|Could not load \/models\/dsi\.glb/] })
+
+  test('shows the lab message and the way home, not a generic error page', async ({ page }) => {
+    await page.route('**/dsi.glb', r => r.abort())
+    await page.goto('/lab/dsi-3d')
+    const home = page.getByRole('link', { name: 'The regular DSi home page' })
+    await expect(home).toBeVisible({ timeout: 60_000 })
+    await expect(home).toHaveAttribute('href', '/')
+    await expect(page.getByText(/can.t show the 3D DSi/)).toBeVisible()
+    await expect(page.locator('main.dsi-lab')).toHaveAttribute('data-look', 'night')
+    await expect(page.getByText('Application error')).toHaveCount(0)
+  })
+})
