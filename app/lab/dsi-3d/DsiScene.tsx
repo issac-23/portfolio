@@ -365,9 +365,11 @@ interface DeviceBits {
   setTopEl: (el: HTMLDivElement | null) => void
   setBottomEl: (el: HTMLDivElement | null) => void
   onReady: () => void
+  /** Bumped when the WebGL context comes back, so the soft shadow is drawn again. */
+  gen: number
 }
 
-function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, setTopEl, setBottomEl, onReady }: DeviceBits) {
+function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, setTopEl, setBottomEl, onReady, gen }: DeviceBits) {
   const { scene } = useGLTF('/models/dsi.glb', false)
   const { camera, gl } = useThree()
   const pivot = useRef<Group>(null)
@@ -740,7 +742,7 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
   return (
     <>
       {/* Soft shadow where the DSi meets the table. Redrawn while the DSi moves, then once more at rest (a re-render resets its frame count). */}
-      <ContactShadows position={[0, rig.floor - 0.005, 0]} scale={9} resolution={512} far={1.6} blur={2.6} opacity={0.55} color="#1b2a35" frames={moving ? Infinity : 1} />
+      <ContactShadows key={gen} position={[0, rig.floor - 0.005, 0]} scale={9} resolution={512} far={1.6} blur={2.6} opacity={0.55} color="#1b2a35" frames={moving ? Infinity : 1} />
       <group ref={pivot} scale={rig.scale}>
       <primitive
         object={scene}
@@ -909,6 +911,10 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
   const fps = useMemo(() => Number(new URLSearchParams(window.location.search).get('fps')) || 0, [])
   const [topEl, setTopEl] = useState<HTMLElement | null>(null)
   const [bottomEl, setBottomEl] = useState<HTMLElement | null>(null)
+  const [gen, setGen] = useState(0)
+  // The canvas's context-restored listener, dropped with the scene.
+  const restored = useRef<AbortController | null>(null)
+  useEffect(() => () => restored.current?.abort(), [])
   const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v))
 
   const shell = useCallback(
@@ -950,7 +956,13 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
         frameloop={!compiled ? 'never' : fps ? 'demand' : 'always'}
         // Software GL fills every pixel on the CPU, so there it draws fewer of them (a little softer; about a fifth off each frame headless).
         dpr={software ? 0.75 : [1, 2]}
-        onCreated={({ gl }) => setSoftware(softwareGL(gl.getContext()))}
+        onCreated={({ gl }) => {
+          setSoftware(softwareGL(gl.getContext()))
+          // A restored context has lost what was drawn once (the environment map, the resting shadow): draw them again.
+          restored.current?.abort()
+          restored.current = new AbortController()
+          gl.domElement.addEventListener('webglcontextrestored', () => setGen(g => g + 1), { signal: restored.current.signal })
+        }}
         camera={{ position: [0, 2.6, 6.2], fov: 30 }}
         gl={{ alpha: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.05, outputColorSpace: SRGBColorSpace }}
       >
@@ -960,7 +972,7 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
         <hemisphereLight args={['#eaf4ff', '#8fa7b8', 0.08]} />
         <directionalLight position={[-5, 2.6, 2.2]} intensity={0.9} color="#fff6ea" />
         <directionalLight position={[4, 3, 4]} intensity={0.25} color="#dcecff" />
-        <Environment resolution={256}>
+        <Environment key={gen} resolution={256}>
           {/* a long box overhead and behind: the sheen on the lid and the top faces */}
           <Lightformer form="rect" intensity={11} position={[0, 6, -2.5]} scale={[14, 0.7, 1]} color="#ffffff" />
           {/* tall strips either side: thin highlights down the side edges and the hinge's ends */}
@@ -984,6 +996,7 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
           setTopEl={setTopEl}
           setBottomEl={setBottomEl}
           onReady={onReady}
+          gen={gen}
         />
         {/* Last, and once the level is built, so its meshes, sky and fog are already on the scene: the shaders are compiled for them. */}
         {levelUp && <Precompile onProgress={shaders} onDone={onCompiled} />}
