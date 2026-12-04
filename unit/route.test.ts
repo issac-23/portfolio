@@ -10,7 +10,7 @@ const { GET } = await import('../app/api/spotify/now-playing/route')
 const { resetTokenCacheForTests } = await import('../app/api/spotify/now-playing/token')
 
 const TOKEN_URL = 'https://accounts.spotify.com/api/token'
-const NOW_URL = 'https://api.spotify.com/v1/me/player/currently-playing'
+const NOW_URL = 'https://api.spotify.com/v1/me/player/currently-playing?additional_types=episode'
 const RECENT_URL = 'https://api.spotify.com/v1/me/player/recently-played?limit=50'
 
 type Reply = Response | (() => Response | Promise<Response>)

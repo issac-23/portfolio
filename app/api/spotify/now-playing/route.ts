@@ -17,7 +17,7 @@ async function fetchPlayer() {
     // Recently played is always needed for the week's counts, so fetch it
     // alongside currently-playing instead of after it.
     const [nowRes, recentRes] = await Promise.all([
-      fetch('https://api.spotify.com/v1/me/player/currently-playing', {
+      fetch('https://api.spotify.com/v1/me/player/currently-playing?additional_types=episode', {
         headers,
         cache: 'no-store',
       }),
