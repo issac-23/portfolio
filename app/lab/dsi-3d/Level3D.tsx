@@ -1410,6 +1410,9 @@ function build(still: boolean, v: View, dark: boolean, tilt: number, lite = fals
 
 type Level = ReturnType<typeof build>
 
+// How long a resize must have stopped changing the layout before the level is built again for it.
+const SETTLE_MS = 150
+
 /** The 3D level behind the DSi. `still` freezes its drift (reduced motion). */
 export default function Level3D({ still, night: dark, prebuild, onBuilt }: { still: boolean; night: boolean; prebuild: boolean; onBuilt: () => void }) {
   const { scene, camera, gl } = useThree()
@@ -1417,7 +1420,7 @@ export default function Level3D({ still, night: dark, prebuild, onBuilt }: { sti
   const software = useMemo(() => softwareGL(gl.getContext()), [gl])
   const motion = useMotion()
   // Rounded, so dragging a window edge does not rebuild the level at every step.
-  const aspect = useThree(st => Math.round((st.size.width / Math.max(1, st.size.height)) * 20) / 20)
+  const liveAspect = useThree(st => Math.round((st.size.width / Math.max(1, st.size.height)) * 20) / 20)
   // The scene fits the camera to the DSi after this renders, so the camera's real position
   // (height and distance) is read back, and the level is laid out again if it moved.
   const [camAt, setCamAt] = useState<[number, number] | null>(null)
@@ -1439,7 +1442,21 @@ export default function Level3D({ still, night: dark, prebuild, onBuilt }: { sti
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   // The canvas size in px, to the nearest 40, so the level knows where the Music button sits without rebuilding at every step.
-  const pxKey = useThree(st => `${Math.max(1, Math.round(st.size.width / 40)) * 40}x${Math.max(1, Math.round(st.size.height / 40)) * 40}`)
+  const livePxKey = useThree(st => `${Math.max(1, Math.round(st.size.width / 40)) * 40}x${Math.max(1, Math.round(st.size.height / 40)) * 40}`)
+  // What the level is built for. A resize moves the size buckets first and the camera's poses a frame or more later,
+  // so the first layout is taken at once and a later one only once all of it has stopped changing: one build per resize.
+  const [layout, setLayout] = useState<{ aspect: number; pxKey: string; camAt: [number, number]; introAt: [number, number] | null } | null>(null)
+  useEffect(() => {
+    if (!camAt) return
+    const next = { aspect: liveAspect, pxKey: livePxKey, camAt, introAt }
+    setLayout(l => l ?? next)
+    const id = window.setTimeout(() => setLayout(next), SETTLE_MS)
+    return () => window.clearTimeout(id)
+  }, [liveAspect, livePxKey, camAt, introAt])
+  const aspect = layout?.aspect ?? liveAspect
+  const pxKey = layout?.pxKey ?? livePxKey
+  const builtCam = layout?.camAt ?? null
+  const builtIntro = layout?.introAt ?? null
   const px = useMemo(() => pxKey.split('x').map(Number) as [number, number], [pxKey])
   const view = useMemo(() => {
     const dir = new Vector3(0, Math.sin(CAMERA_ELEVATION), Math.cos(CAMERA_ELEVATION))
@@ -1447,16 +1464,16 @@ export default function Level3D({ still, night: dark, prebuild, onBuilt }: { sti
     const up = new Vector3(0, Math.cos(tilt), Math.sin(tilt))
     const fwd = new Vector3(0, -Math.sin(tilt), Math.cos(tilt))
     const origin = up.clone().multiplyScalar(-GAP).addScaledVector(dir, -PUSH)
-    const cam = camAt ? new Vector3(0, camAt[0], camAt[1]) : dir.clone().multiplyScalar(8)
+    const cam = builtCam ? new Vector3(0, builtCam[0], builtCam[1]) : dir.clone().multiplyScalar(8)
     const camWorld = cam.clone()
     const rel = cam.sub(origin)
-    const iw = introAt ? new Vector3(0, introAt[0], introAt[1]).sub(origin) : rel
+    const iw = builtIntro ? new Vector3(0, builtIntro[0], builtIntro[1]).sub(origin) : rel
     const v: View = {
       camY: rel.dot(up) / SCALE,
       camZ: rel.dot(fwd) / SCALE,
       iCamY: iw.dot(up) / SCALE,
       iCamZ: iw.dot(fwd) / SCALE,
-      icam: introAt ? new Vector3(0, introAt[0], introAt[1]) : camWorld.clone(),
+      icam: builtIntro ? new Vector3(0, builtIntro[0], builtIntro[1]) : camWorld.clone(),
       tanH: Math.tan((30 * Math.PI) / 360) * aspect,
       wide: Math.max(0, Math.min(1, (aspect - 0.9) / 0.5)),
       origin,
@@ -1467,11 +1484,11 @@ export default function Level3D({ still, night: dark, prebuild, onBuilt }: { sti
       h: px[1],
     }
     return { tilt, origin, v }
-  }, [aspect, camAt, introAt, px])
+  }, [aspect, builtCam, builtIntro, px])
   // Nothing is built until the camera's poses are known, so the page does not pay for a throw-away first build.
   // Each look (day, night) is built once per layout and kept, so switching theme only swaps which one is shown; the other
   // one is built a moment after the first, while nothing is happening.
-  const store = useMemo(() => (camAt ? { day: null as Level | null, night: null as Level | null, still, v: view.v, tilt: view.tilt, lite: software } : null), [still, view, camAt, software])
+  const store = useMemo(() => (builtCam ? { day: null as Level | null, night: null as Level | null, still, v: view.v, tilt: view.tilt, lite: software } : null), [still, view, builtCam, software])
   const level = useMemo(() => {
     if (!store) return null
     const k = dark ? 'night' : 'day'
