@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { APPS } from './helpers/dsi'
+import type { ButtonSpot } from '../app/lab/dsi-3d/labHooks'
+import type { Button } from '../components/dsi/input'
 
 /**
  * The 3D lab's console can be driven by the model's own buttons: the D-pad
@@ -10,14 +12,8 @@ import { APPS } from './helpers/dsi'
  * most of this needs no pixel-hunting; one test taps the A button for real.
  */
 
-type Lab = {
-  pressButton?: (b: 'up' | 'down' | 'left' | 'right' | 'a' | 'b') => void
-  buttonPoint?: (kind?: 'a' | 'b' | 'dpad' | 'dpad-up' | 'dpad-down' | 'dpad-left' | 'dpad-right') => { x: number; y: number } | null
-  hitGaps?: () => { a: string; b: string; gap: number }[]
-  hitOffsets?: () => { hit: string; off: number }[]
-}
-const press = (page: Page, b: 'up' | 'down' | 'left' | 'right' | 'a' | 'b') =>
-  page.evaluate(name => (window as unknown as { __dsiLab: Lab }).__dsiLab.pressButton!(name), b)
+const press = (page: Page, b: Button) =>
+  page.evaluate(name => window.__dsiLab!.pressButton!(name), b)
 const consolePhase = (page: Page) => page.evaluate(() => document.querySelector('.dsi-device')?.getAttribute('data-console') ?? null)
 const selected = (page: Page) => page.locator('.dsi-slot[aria-current="true"]').getAttribute('aria-label')
 
@@ -27,7 +23,7 @@ async function openLab(page: Page) {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/lab/dsi-3d')
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
-  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __dsiLab?: Lab }).__dsiLab?.pressButton), { timeout: 30_000 }).toBe('function')
+  await expect.poll(() => page.evaluate(() => typeof window.__dsiLab?.pressButton), { timeout: 30_000 }).toBe('function')
 }
 
 async function powerOn(page: Page) {
@@ -86,14 +82,14 @@ test('the button hint shows only while the console is lit', async ({ page }) => 
 test('a real tap on the model\'s A button opens the selected app', async ({ page }) => {
   await openLab(page)
   await powerOn(page)
-  const at = await page.evaluate(() => (window as unknown as { __dsiLab: Lab }).__dsiLab.buttonPoint!('a'))
+  const at = await page.evaluate(() => window.__dsiLab!.buttonPoint!('a'))
   expect(at).not.toBeNull()
   await page.mouse.click(at!.x, at!.y)
   await expect.poll(() => consolePhase(page), { timeout: 30_000 }).toBe('app')
 })
 
-const tap = async (page: Page, kind: 'a' | 'dpad-left' | 'dpad-right') => {
-  const at = await page.evaluate(k => (window as unknown as { __dsiLab: Lab }).__dsiLab.buttonPoint!(k), kind)
+const tap = async (page: Page, kind: ButtonSpot) => {
+  const at = await page.evaluate(k => window.__dsiLab!.buttonPoint!(k), kind)
   expect(at).not.toBeNull()
   await page.mouse.click(at!.x, at!.y)
 }
@@ -132,8 +128,8 @@ test('a real tap on A inside an app presses what is selected, though the tap too
 
 test('no two button targets overlap, and none swallows the X or Y button', async ({ page }) => {
   await openLab(page)
-  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __dsiLab?: Lab }).__dsiLab?.hitGaps), { timeout: 30_000 }).toBe('function')
-  const gaps = await page.evaluate(() => (window as unknown as { __dsiLab: Lab }).__dsiLab.hitGaps!())
+  await expect.poll(() => page.evaluate(() => typeof window.__dsiLab?.hitGaps), { timeout: 30_000 }).toBe('function')
+  const gaps = await page.evaluate(() => window.__dsiLab!.hitGaps!())
   expect(gaps.length).toBeGreaterThan(0)
   for (const g of gaps) expect(g.gap, g.a + ' / ' + g.b).toBeGreaterThan(0)
 
@@ -144,7 +140,7 @@ test('no two button targets overlap, and none swallows the X or Y button', async
   expect(music).not.toBeNull()
   expect(swatches!.x + swatches!.width, 'swatches end before the music button').toBeLessThanOrEqual(music!.x)
   for (const kind of ['a', 'b', 'dpad'] as const) {
-    const at = await page.evaluate(k => (window as unknown as { __dsiLab: Lab }).__dsiLab.buttonPoint!(k), kind)
+    const at = await page.evaluate(k => window.__dsiLab!.buttonPoint!(k), kind)
     expect(at).not.toBeNull()
     for (const box of [swatches!, music!]) {
       const inside = at!.x >= box.x && at!.x <= box.x + box.width && at!.y >= box.y && at!.y <= box.y + box.height
@@ -176,7 +172,7 @@ test('the lab renders night even while the site is in light mode, and leaves the
   await expect(page.locator('html')).not.toHaveClass(/dark/)
   await expect(page.locator('main.dsi-lab')).toHaveAttribute('data-look', 'night')
   await expect(page.locator('main.dsi-lab')).toHaveCSS('background-color', 'rgb(13, 24, 48)')
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __dsiLab: { levelStats?: () => { look: string } } }).__dsiLab.levelStats?.().look), { timeout: 60_000 }).toBe('night')
+  await expect.poll(() => page.evaluate(() => window.__dsiLab!.levelStats?.().look), { timeout: 60_000 }).toBe('night')
   expect(await page.evaluate(() => localStorage.getItem('theme'))).toBe('light')
 })
 
@@ -190,7 +186,7 @@ test('the case colour swatches: pick one, it is pressed, the shell changes, and 
   await page.keyboard.press('Enter')
   await expect(blue).toHaveAttribute('aria-pressed', 'true')
   await expect(black).toHaveAttribute('aria-pressed', 'false')
-  const shell = () => page.evaluate(() => (window as unknown as { __dsiLab: { caseColor?: () => string } }).__dsiLab.caseColor?.())
+  const shell = () => page.evaluate(() => window.__dsiLab!.caseColor?.())
   await expect.poll(shell, { timeout: 30_000 }).toBe('1f55c4')
   await page.reload()
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
@@ -200,7 +196,7 @@ test('the case colour swatches: pick one, it is pressed, the shell changes, and 
 
 test('after the lab remounts (client navigation away and back), every target still sits on its button', async ({ page }) => {
   await openLab(page)
-  const offsets = () => page.evaluate(() => (window as unknown as { __dsiLab: Lab }).__dsiLab.hitOffsets!())
+  const offsets = () => page.evaluate(() => window.__dsiLab!.hitOffsets!())
   for (const o of await offsets()) expect(o.off, o.hit).toBeLessThan(0.001)
 
   // A client-side round trip keeps the loaded model in memory, so the scene is reused.
@@ -208,7 +204,7 @@ test('after the lab remounts (client navigation away and back), every target sti
   await page.waitForURL(u => !u.pathname.startsWith('/lab'), { timeout: 30_000 })
   await page.evaluate(() => (window as unknown as { next: { router: { push: (u: string) => void } } }).next.router.push('/lab/dsi-3d'))
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
-  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __dsiLab?: Lab }).__dsiLab?.hitOffsets), { timeout: 30_000 }).toBe('function')
+  await expect.poll(() => page.evaluate(() => typeof window.__dsiLab?.hitOffsets), { timeout: 30_000 }).toBe('function')
   for (const o of await offsets()) expect(o.off, o.hit).toBeLessThan(0.001)
 })
 
@@ -243,8 +239,8 @@ test('Reduce motion switched on in the lab System Settings stops the clouds drif
   // Not openLab: with the device asking for reduced motion the level is still from the start, and nothing would drift to stop.
   await page.goto('/lab/dsi-3d')
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
-  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __dsiLab?: Lab }).__dsiLab?.pressButton), { timeout: 30_000 }).toBe('function')
-  const clouds = () => page.evaluate(() => (window as unknown as { __dsiLab: { levelStats: () => { clouds: number[][] } } }).__dsiLab.levelStats().clouds)
+  await expect.poll(() => page.evaluate(() => typeof window.__dsiLab?.pressButton), { timeout: 30_000 }).toBe('function')
+  const clouds = () => page.evaluate(() => window.__dsiLab!.levelStats!().clouds)
   const moving = await clouds()
   await page.waitForTimeout(1500)
   expect(await clouds(), 'the clouds drift to begin with').not.toEqual(moving)

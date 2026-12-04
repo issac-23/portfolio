@@ -1,15 +1,17 @@
 import { expect, test } from '@playwright/test'
+import type { LabHooks } from '../app/lab/dsi-3d/labHooks'
 
 // The lab keeps its music loop's flag on window.__dsiLab.musicPlaying. The 3D
 // POWER button and the screen-reader button both end in the same `press`, so
 // this drives the latter, which works without clicking into the WebGL canvas.
-type Lab = { musicPlaying?: () => boolean; audioState?: () => string | null; sfxLog?: () => string[]; musicLevel?: () => number | null }
+// The page's own hooks: the ones that take no argument.
+type Audio = keyof Pick<LabHooks, 'audioState' | 'musicPlaying' | 'musicLevel' | 'sfxLog'>
 const playing = (page: import('@playwright/test').Page) =>
-  page.evaluate(() => (window as unknown as { __dsiLab?: Lab }).__dsiLab?.musicPlaying?.() ?? null)
+  page.evaluate(() => window.__dsiLab?.musicPlaying?.() ?? null)
 // The page hooks are set on hydration, but POWER only reaches the console once
 // the 3D scene has loaded and drawn its screens.
 const ready = async (page: import('@playwright/test').Page) => {
-  await page.waitForFunction(() => typeof (window as unknown as { __dsiLab?: Lab }).__dsiLab?.musicPlaying === 'function')
+  await page.waitForFunction(() => typeof window.__dsiLab?.musicPlaying === 'function')
   await page.locator('.dsi-device').first().waitFor({ state: 'attached', timeout: 120_000 })
 }
 
@@ -59,9 +61,9 @@ test('muting the music silences it but not the sound effects', async ({ page }) 
   const toggle = page.getByRole('button', { name: /^Power (on|off)$/ })
   await toggle.evaluate((el) => (el as HTMLButtonElement).click())
   await expect(toggle).toHaveAttribute('aria-label', 'Power off', { timeout: 60_000 })
-  const level = () => page.evaluate(() => (window as unknown as { __dsiLab: Lab }).__dsiLab.musicLevel?.() ?? null)
-  const sfx = () => page.evaluate(() => (window as unknown as { __dsiLab: Lab }).__dsiLab.sfxLog?.() ?? [])
-  const state = () => page.evaluate(() => (window as unknown as { __dsiLab: Lab }).__dsiLab.audioState?.() ?? null)
+  const level = () => page.evaluate(() => window.__dsiLab!.musicLevel?.() ?? null)
+  const sfx = () => page.evaluate(() => window.__dsiLab!.sfxLog?.() ?? [])
+  const state = () => page.evaluate(() => window.__dsiLab!.audioState?.() ?? null)
   await expect.poll(level, { timeout: 20_000 }).toBeGreaterThan(0.01)
 
   await page.getByRole('button', { name: 'Mute music' }).click()
@@ -92,7 +94,7 @@ test('a remembered mute keeps the music silent but the sound effects audible', a
   const toggle = page.getByRole('button', { name: /^Power (on|off)$/ })
   await toggle.evaluate((el) => (el as HTMLButtonElement).click())
   await expect(toggle).toHaveAttribute('aria-label', 'Power off', { timeout: 60_000 })
-  const read = <K extends keyof Lab>(k: K) => page.evaluate((key) => (window as unknown as { __dsiLab: Record<string, () => unknown> }).__dsiLab[key]?.() ?? null, k)
+  const read = <K extends Audio>(k: K) => page.evaluate((key) => window.__dsiLab![key]?.() ?? null, k)
   expect(await read('audioState')).toBe('running')
   await expect.poll(() => read('musicPlaying'), { timeout: 20_000 }).toBe(true)
   expect(Number(await read('musicLevel'))).toBeLessThan(0.0001)
@@ -107,7 +109,7 @@ const setVisibility = (page: import('@playwright/test').Page, state: 'hidden' | 
     document.dispatchEvent(new Event('visibilitychange'))
   }, state)
 const audioState = (page: import('@playwright/test').Page) =>
-  page.evaluate(() => (window as unknown as { __dsiLab: Lab }).__dsiLab.audioState?.() ?? null)
+  page.evaluate(() => window.__dsiLab!.audioState?.() ?? null)
 const powerOn = async (page: import('@playwright/test').Page) => {
   const toggle = page.getByRole('button', { name: /^Power (on|off)$/ })
   await toggle.evaluate((el) => (el as HTMLButtonElement).click())
@@ -152,7 +154,7 @@ test('a muted console stays silent across hide and show', async ({ page }) => {
   await page.goto('/lab/dsi-3d')
   await ready(page)
   await powerOn(page)
-  const level = () => page.evaluate(() => (window as unknown as { __dsiLab: Lab }).__dsiLab.musicLevel?.() ?? null)
+  const level = () => page.evaluate(() => window.__dsiLab!.musicLevel?.() ?? null)
 
   await setVisibility(page, 'hidden')
   await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(false)

@@ -36,6 +36,7 @@ import { useConsoleValue, type Console } from '@/components/dsi/useConsole'
 import { lessMotion } from '@/components/dsi/prefs'
 import Level3D, { softwareGL } from './Level3D'
 import { CASES, type CaseKey } from './caseColors'
+import { labHooks, type ButtonSpot } from './labHooks'
 
 // CC-BY-4.0 attribution for the model, shown under System Settings > Credits.
 const CREDIT = {
@@ -143,12 +144,6 @@ function pressA() {
     return
   }
   sendKey('Enter')
-}
-
-type LabHooks = Record<string, unknown>
-const hooks = (): LabHooks => {
-  const w = window as unknown as { __dsiLab?: LabHooks }
-  return (w.__dsiLab ??= {})
 }
 
 // Moulded plastic: a dielectric with a thin glossy skin over a fairly matte body,
@@ -565,7 +560,7 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
 
   // For the headless checks: where the power button is on screen.
   useEffect(() => {
-    hooks().powerPoint = () => {
+    labHooks().powerPoint = () => {
       const v = rig.hit.getWorldPosition(new Vector3()).project(camera)
       const r = gl.domElement.getBoundingClientRect()
       return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }
@@ -574,16 +569,16 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
 
   // For the headless checks: where a model button is on screen (A unless told otherwise).
   useEffect(() => {
-    hooks().hitGaps = () => rig.hitGaps
+    labHooks().hitGaps = () => rig.hitGaps
     // How far each invisible target sits from the button it covers, in the model's units (m).
-    hooks().hitOffsets = () =>
+    labHooks().hitOffsets = () =>
       BUTTONS.map(b => {
         const mesh = scene.getObjectByName(b.mesh) as Object3D
         const at = new Box3().setFromObject(mesh).getCenter(new Vector3())
         const off = (rig.hits.get(b.kind) as Mesh).getWorldPosition(new Vector3()).distanceTo(at)
         return { hit: b.hit, off: off / rig.base.getWorldScale(new Vector3()).x }
       })
-    hooks().buttonPoint = (kind: 'a' | 'b' | 'dpad' | 'dpad-up' | 'dpad-down' | 'dpad-left' | 'dpad-right' = 'a') => {
+    labHooks().buttonPoint = (kind: ButtonSpot = 'a') => {
       // The D-pad's arms are 6 mm out from its centre, along the lower screen's right and up.
       const arm = kind.startsWith('dpad-') ? kind.slice(5) : null
       const p = (rig.hits.get(arm ? 'dpad' : (kind as Kind)) as Mesh).getWorldPosition(new Vector3())
@@ -620,9 +615,9 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
 
   // For the headless checks: the opening's pose, without any drag on top.
   useEffect(() => {
-    hooks().introPose = () => ({ yaw: pose.current.yaw, lid: pose.current.lid })
+    labHooks().introPose = () => ({ yaw: pose.current.yaw, lid: pose.current.lid })
     // The camera's angle above the table (from where it sits against where it looks).
-    hooks().cameraElevation = () => {
+    labHooks().cameraElevation = () => {
       const v = camera.position.clone().sub(aim.current)
       return Math.atan2(v.y, v.z)
     }
@@ -718,7 +713,7 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
   const pressRef = useRef(pressButton)
   pressRef.current = pressButton
   useEffect(() => {
-    hooks().pressButton = (b: ModelButton) => pressRef.current(b)
+    labHooks().pressButton = (b: ModelButton) => pressRef.current(b)
   }, [])
 
   return (
@@ -829,7 +824,7 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
     caseUniforms.uMark.value.set(c.mark)
     caseUniforms.uUse.value = c.key === 'black' ? 0 : 1
     // For the headless checks: the shell's colour as the material has it now, or 'no-shell' if no shell material has compiled the tint.
-    hooks().caseColor = () => (!shellCompiled ? 'no-shell' : caseUniforms.uUse.value ? caseUniforms.uCase.value.getHexString() : 'model')
+    labHooks().caseColor = () => (!shellCompiled ? 'no-shell' : caseUniforms.uUse.value ? caseUniforms.uCase.value.getHexString() : 'model')
   }, [caseKey])
   const drag = useRef<Drag>({ active: false, id: -1, x: 0, y: 0, yaw: 0, pitch: 0 })
   const [software, setSoftware] = useState(false)

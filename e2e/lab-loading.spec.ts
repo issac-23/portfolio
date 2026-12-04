@@ -1,4 +1,6 @@
 import { expect, test } from './fixtures'
+// Types window.__dsiLab.
+import type {} from '../app/lab/dsi-3d/labHooks'
 
 /**
  * The 3D lab's loading screen: a progress bar that counts up while the scene
@@ -57,7 +59,7 @@ test('the level is built and every shader linked before the loading screen goes'
     const look = () => {
       if (document.querySelector('canvas')?.dataset.phase) {
         s.atPhase = s.links
-        s.buildsAtPhase = (window as unknown as { __dsiLab?: { levelStats?: () => { builds: number } } }).__dsiLab?.levelStats?.().builds ?? 0
+        s.buildsAtPhase = window.__dsiLab?.levelStats?.().builds ?? 0
       } else requestAnimationFrame(look)
     }
     requestAnimationFrame(look)

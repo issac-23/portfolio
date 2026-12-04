@@ -8,6 +8,7 @@ import { cuesFor } from '@/components/dsi/lab/cues'
 import { createSfx, type Cue } from '@/components/dsi/lab/sfx'
 import { useConsole, useConsoleValue } from '@/components/dsi/useConsole'
 import { CASES, CASE_STORE, type CaseKey } from './caseColors'
+import { clearLabHooks, labHooks } from './labHooks'
 import LoadingScreen from './LoadingScreen'
 import NoWebGL from './NoWebGL'
 import PowerHint from './PowerHint'
@@ -100,8 +101,8 @@ export default function DsiLab() {
   useEffect(() => {
     mutedRef.current = readMuted()
     setMuted(mutedRef.current)
-    const w = window as unknown as { __dsiLab?: Record<string, unknown> }
-    w.__dsiLab = { ...w.__dsiLab, audioState: () => music.current?.state() ?? null, sfxLog: () => sfx.current?.log() ?? [], musicPlaying: () => music.current?.playing() ?? false, musicLevel: () => music.current?.level() ?? null }
+    // Written on hydration, so the specs also take the hooks' presence as the page being ready.
+    Object.assign(labHooks(), { audioState: () => music.current?.state() ?? null, sfxLog: () => sfx.current?.log() ?? [], musicPlaying: () => music.current?.playing() ?? false, musicLevel: () => music.current?.level() ?? null })
     const stop = () => music.current?.dispose()
     // Drop the disposed music too, so a bfcache restore can't restart it without a
     // gesture; the next POWER press builds a fresh one.
@@ -230,13 +231,7 @@ export default function DsiLab() {
   }, [])
   // The test hooks follow the live scene, so a visit after navigating back starts unwired, and the old renderer and
   // level are not kept alive by them; the remounted scene sets them again.
-  useEffect(
-    () => () => {
-      const w = window as unknown as { __dsiLab?: Record<string, unknown> }
-      w.__dsiLab = {}
-    },
-    [],
-  )
+  useEffect(() => clearLabHooks, [])
 
   const toggleMute = () => {
     const next = !mutedRef.current

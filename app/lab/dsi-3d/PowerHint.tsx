@@ -2,8 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 import { useLessMotion } from '@/components/dsi/prefs'
-
-type Lab = { powerPoint?: () => { x: number; y: number } | null }
+import { labHooks } from './labHooks'
 
 // How far the label sits from the button, and how wide it is (for keeping it on screen).
 const GAP = 22
@@ -28,7 +27,7 @@ export default function PowerHint() {
     let raf = 0
     const tick = () => {
       const el = anchor.current
-      const at = (window as unknown as { __dsiLab?: Lab }).__dsiLab?.powerPoint?.()
+      const at = labHooks().powerPoint?.()
       if (el) {
         if (at) {
           el.style.transform = `translate3d(${at.x}px, ${at.y}px, 0)`
