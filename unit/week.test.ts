@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { aggregateWeek } from '../app/api/spotify/now-playing/week'
+import { aggregateWeek, toItemTrack } from '../app/api/spotify/now-playing/week'
 
 const NOW = Date.parse('2026-06-10T12:00:00.000Z')
 const HOUR = 60 * 60 * 1000
@@ -187,5 +187,23 @@ describe('aggregateWeek', () => {
   test('defaults now to the current time', () => {
     const justNow = { ...play('Live', ['A'], 0), played_at: new Date(Date.now() - 1000).toISOString() }
     assert.equal(aggregateWeek([justNow]).plays, 1)
+  })
+})
+
+describe('toItemTrack', () => {
+  test('a podcast episode reads as by its show, with its art', () => {
+    const t = toItemTrack({
+      name: 'Ep 1',
+      show: { name: 'The Show' },
+      images: [{ url: 'ep.jpg' }],
+      external_urls: { spotify: 'https://open.spotify.com/episode/1' },
+    })
+    assert.equal(t.artist, 'The Show')
+    assert.equal(t.album, 'The Show')
+    assert.equal(t.albumImageUrl, 'ep.jpg')
+  })
+
+  test('a track keeps its artists', () => {
+    assert.equal(toItemTrack(play('Song', ['A', 'B'], 0).track).artist, 'A, B')
   })
 })

@@ -23,7 +23,7 @@ jobs:
           url=https://www.issac-ip.com/api/spotify/now-playing
           check() {
             body=$(curl -fsS --max-time 30 "$url") || return 1
-            if printf '%s' "$body" | grep -q '"error"'; then
+            if printf '%s' "$body" | grep -q '"error":'; then
               echo "response: $body"
               return 1
             fi
