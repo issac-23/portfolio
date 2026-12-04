@@ -2,7 +2,6 @@
 
 import { createPortal as domPortal } from 'react-dom'
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
-import type { Cue } from '@/components/dsi/lab/sfx'
 import { Canvas, createPortal, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { ContactShadows, Environment, Html, Lightformer, useGLTF, useProgress } from '@react-three/drei'
 import {
@@ -30,10 +29,10 @@ import {
   Vector2,
   Vector3,
 } from 'three'
-import DsiMenu from '@/components/dsi/DsiMenu'
+import DsiMenu, { type ScreenNodes } from '@/components/dsi/DsiMenu'
 import { CreditContext } from '@/components/dsi/SettingsApp'
-import type { DeviceProps } from '@/components/dsi/Device'
-import { INITIAL } from '@/components/dsi/console'
+import ScreenSurface, { deviceAttrs } from '@/components/dsi/ScreenSurface'
+import { useConsoleValue, type Console } from '@/components/dsi/useConsole'
 import { getMotion } from '@/components/dsi/prefs'
 import Level3D, { softwareGL } from './Level3D'
 import { CASES, type CaseKey } from './caseColors'
@@ -87,7 +86,6 @@ interface Frame {
   height: number
 }
 
-const OFF_AT_START = { ...INITIAL, phase: 'off' as const }
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3)
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 const unit = (t: number) => Math.max(0, Math.min(1, t))
@@ -758,75 +756,29 @@ function Device({ drag, still, lit, freeze, onPress, onOpened, registerSkip, set
   )
 }
 
-interface ScreensProps extends DeviceProps {
+interface ScreensProps extends ScreenNodes {
+  console: Console
   topEl: HTMLElement | null
   bottomEl: HTMLElement | null
-  register: (power: () => void) => void
-  onLit: (lit: boolean) => void
-  onCue: (cue: Cue) => void
 }
 
 /**
- * The shell DsiMenu draws, in place of <Device>: the same screen markup, but
- * each screen goes into its own panel on the 3D model. DsiMenu itself, the
- * console, the rail and every app are the home page's, unchanged.
+ * The shell DsiMenu draws in the lab: each screen goes into its own panel on
+ * the 3D model, as its own device. DsiMenu itself, the rail and every app are
+ * the home page's, unchanged.
  */
-function Screens({ top, bottom, power, phase, onPower, topEl, bottomEl, register, onLit, onCue }: ScreensProps) {
+function Screens({ console: c, top, bottom, topEl, bottomEl }: ScreensProps) {
+  const phase = useConsoleValue(c, s => s.phase)
   // The screens first appear switched off (the lab opens with the console off): the tube-TV switch-off flash is only for a console that was on.
   const wasOn = useRef(false)
-  if (power) wasOn.current = true
-  useEffect(() => {
-    register(onPower)
-    onLit(power)
-  }, [register, onLit, onPower, power])
-
-  // Sound cues, read off what the console already does: its phase changes, and
-  // the arrow keys the rail and the lists already handle. No state of their own.
-  const lastPhase = useRef(phase)
-  const phaseNow = useRef(phase)
-  phaseNow.current = phase
-  useEffect(() => {
-    const was = lastPhase.current
-    lastPhase.current = phase
-    if (was === phase) return
-    if (phase === 'booting') onCue('boot-chime')
-    else if (was === 'menu' && phase === 'launching') {
-      onCue('confirm')
-      onCue('whoosh')
-    } else if (was === 'app' && phase === 'returning') onCue('back')
-  }, [phase, onCue])
-  useEffect(() => {
-    // The list the arrow keys move is the one whose items carry data-idx
-    // (useListNav's contract), on whichever screen it is; the top screen's own
-    // aria-current marks are not that list. Items can be images with no text,
-    // so the position is what is compared.
-    const current = () => document.querySelector('.dsi-screen [data-idx][aria-current="true"]')?.getAttribute('data-idx') ?? null
-    const onKey = (e: KeyboardEvent) => {
-      if (!/^Arrow(Left|Right|Up|Down)$/.test(e.key) || e.metaKey || e.ctrlKey || e.altKey) return
-      const p = phaseNow.current
-      if (p === 'menu' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) onCue('move')
-      else if (p === 'app') {
-        // A list item stayed current: pressed past the end.
-        const before = current()
-        if (before === null) return
-        setTimeout(() => onCue(current() === before ? 'bump' : 'move'), 60)
-      }
-    }
-    // Capture phase, so `before` is read ahead of the list's own key handler.
-    document.addEventListener('keydown', onKey, true)
-    return () => document.removeEventListener('keydown', onKey, true)
-  }, [onCue])
+  if (phase !== 'off') wasOn.current = true
 
   const screen = (content: React.ReactNode, mark: boolean) => (
     <div className="dsi-root" style={{ fontFamily: 'var(--font-rounded)' }}>
-      <div className="dsi-device" data-power={power ? undefined : 'off'} data-never-on={wasOn.current ? undefined : ''} data-console={phase} style={{ width: '100%' }}>
-        <div className="dsi-screen" style={{ width: '100%' }}>
+      <div className="dsi-device" {...deviceAttrs(phase, !wasOn.current)} style={{ width: '100%' }}>
+        <ScreenSurface mark={mark} style={{ width: '100%' }}>
           {content}
-          <div className="dsi-fx" aria-hidden="true" />
-          <div className="dsi-boot" aria-hidden="true">
-            {mark && <span className="dsi-boot-mark">Issac Ip</span>}
-          </div>
-        </div>
+        </ScreenSurface>
       </div>
     </div>
   )
@@ -844,14 +796,10 @@ export interface DsiSceneProps {
   /** Build the look that is not shown too, ready for a switch. */
   prebuild: boolean
   caseKey: CaseKey
+  /** The page's console, drawn on the model's screens. */
+  console: Console
   /** The 3D POWER button was pressed. */
   onPress: () => void
-  /** Hands the page the console's power trigger. */
-  register: (power: () => void) => void
-  /** The console went on or off. */
-  onLit: (lit: boolean) => void
-  lit: boolean
-  onCue: (cue: Cue) => void
   /** The lid finished opening. */
   onOpened: () => void
   /** Hands the page a way to finish the opening at once. */
@@ -867,7 +815,7 @@ const CODE_PCT = 10
 const MODEL_PCT = 60
 const SHADERS_PCT = 95
 
-export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpened, registerSkip, night, prebuild, caseKey, onProgress, onReady }: DsiSceneProps) {
+export default function DsiScene({ console: c, onPress, onOpened, registerSkip, night, prebuild, caseKey, onProgress, onReady }: DsiSceneProps) {
   // three's loaders (the model, then each texture in it) as items done of items started.
   const { loaded, total } = useProgress()
   useEffect(() => onProgress(CODE_PCT + (total ? (MODEL_PCT - CODE_PCT) * (loaded / total) : 0)), [loaded, total, onProgress])
@@ -899,6 +847,7 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
     const ms = Number(v)
     return v === null || !Number.isFinite(ms) ? null : ms
   }, [])
+  const lit = useConsoleValue(c, s => s.phase !== 'off')
   const [topEl, setTopEl] = useState<HTMLElement | null>(null)
   const [bottomEl, setBottomEl] = useState<HTMLElement | null>(null)
   const [gen, setGen] = useState(0)
@@ -907,10 +856,7 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
   useEffect(() => () => restored.current?.abort(), [])
   const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v))
 
-  const shell = useCallback(
-    (p: DeviceProps) => <Screens {...p} topEl={topEl} bottomEl={bottomEl} register={register} onLit={onLit} onCue={onCue} />,
-    [topEl, bottomEl, register, onLit, onCue],
-  )
+  const shell = useCallback((s: ScreenNodes) => <Screens {...s} console={c} topEl={topEl} bottomEl={bottomEl} />, [c, topEl, bottomEl])
 
   return (
     <div
@@ -992,7 +938,7 @@ export default function DsiScene({ onPress, register, onLit, lit, onCue, onOpene
       </Canvas>
       {/* The home page's menu, drawn through the shell above. Nothing of its own to show here. */}
       <CreditContext.Provider value={CREDIT}>
-        <DsiMenu initial={OFF_AT_START} shell={shell} />
+        <DsiMenu console={c} shell={shell} />
       </CreditContext.Provider>
     </div>
   )

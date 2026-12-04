@@ -1,5 +1,5 @@
 import { RESUME_PDF, newTabProps } from '@/data/links'
-import DsiMenu from '@/components/dsi/DsiMenu'
+import Device from '@/components/dsi/Device'
 import PlainView from '@/components/dsi/PlainView'
 import Stage from '@/components/dsi/Stage'
 import ViewLink from '@/components/dsi/ViewLink'
@@ -24,7 +24,7 @@ export default function DsiPage({ searchParams }: { searchParams: { view?: strin
         </a>
         <ViewLink to="plain">Plain view</ViewLink>
       </nav>
-      <DsiMenu />
+      <Device />
       <p className="dsi-disclaimer">{FAN_MADE}</p>
     </main>
   )

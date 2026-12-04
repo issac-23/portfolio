@@ -2,8 +2,11 @@
 
 import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { INITIAL } from '@/components/dsi/console'
 import { createChiptune, type Chiptune } from '@/components/dsi/lab/chiptune'
+import { cuesFor } from '@/components/dsi/lab/cues'
 import { createSfx, type Cue } from '@/components/dsi/lab/sfx'
+import { useConsole, useConsoleValue } from '@/components/dsi/useConsole'
 import { CASES, CASE_STORE, type CaseKey } from './caseColors'
 import LoadingScreen from './LoadingScreen'
 import NoWebGL from './NoWebGL'
@@ -32,6 +35,8 @@ const MUTE_KEY = 'dsi-lab-muted'
 // After a back/forward restore, how long the first gesture waits before the loop
 // starts: long enough for a tap's click (and a POWER press) to land first.
 const RESTORE_START_MS = 400
+// The lab opens with the console off: POWER is the first thing to press.
+const OFF_AT_START = { ...INITIAL, phase: 'off' as const }
 const readMuted = () => {
   try {
     return localStorage.getItem(MUTE_KEY) === '1'
@@ -41,7 +46,9 @@ const readMuted = () => {
 }
 
 export default function DsiLab() {
-  const [lit, setLit] = useState(false)
+  // The lab's own console. The scene draws it; the page presses POWER and plays its sounds.
+  const c = useConsole(OFF_AT_START)
+  const lit = useConsoleValue(c, s => s.phase !== 'off')
   const [muted, setMuted] = useState(false)
   // The lab's own look, night by default; the hidden day/night button flips it, and nothing here touches the site's theme.
   const [night, setNight] = useState(true)
@@ -83,8 +90,6 @@ export default function DsiLab() {
     setReady(true)
   }, [])
   const mutedRef = useRef(false)
-  const litRef = useRef(false)
-  const power = useRef<() => void>(() => {})
   const skipIntro = useRef<() => void>(() => {})
   const music = useRef<Chiptune | null>(null)
   const sfx = useRef<ReturnType<typeof createSfx> | null>(null)
@@ -105,6 +110,7 @@ export default function DsiLab() {
       music.current = null
     }
     window.addEventListener('pagehide', onPageHide)
+    const isOn = () => c.get().phase !== 'off'
     // If the browser refused the background resume, the console is lit but silent.
     // Any later touch, click or key press is a gesture that can unlock the context
     // (on iOS only touchend counts). A page restored from the back/forward cache
@@ -117,14 +123,14 @@ export default function DsiLab() {
     let restart: ReturnType<typeof setTimeout> | undefined
     const unlock = () => {
       if (document.visibilityState !== 'visible') return
-      if (!music.current && litRef.current) {
+      if (!music.current && isOn()) {
         const m = createChiptune(mutedRef.current)
         m.start()
         m.stop()
         music.current = m
         clearTimeout(restart)
         restart = setTimeout(() => {
-          if (music.current === m && litRef.current) m.start()
+          if (music.current === m && isOn()) m.start()
         }, RESTORE_START_MS)
       }
       music.current?.unlock()
@@ -144,7 +150,7 @@ export default function DsiLab() {
       } else {
         // Restart the loop now rather than after resume() settles: a browser that
         // holds the context until the next tap would otherwise leave it off for good.
-        if (litRef.current) m.start()
+        if (isOn()) m.start()
         void m.resume()
       }
     }
@@ -157,12 +163,14 @@ export default function DsiLab() {
       stop()
       music.current = null
     }
-  }, [])
+  }, [c])
 
   // Every way of pressing POWER ends here. The first press is the user gesture
   // the browser wants before it will play anything, so it creates the audio,
-  // but whether the loop plays is left to the console below.
+  // but whether the loop plays is left to the console below. Without WebGL
+  // there is no console to show, so POWER does nothing.
   const press = useCallback(() => {
+    if (!webgl) return
     if (!music.current) {
       music.current = createChiptune(mutedRef.current)
       music.current.start()
@@ -174,13 +182,13 @@ export default function DsiLab() {
     // this press is the gesture that lets it run again, so resume right here.
     music.current.unlock()
     cue('power')
-    power.current()
-  }, [cue])
+    c.send({ type: 'power' })
+  }, [cue, c, webgl])
 
   // The music follows the console, not the press: POWER is ignored while an
-  // app launches or returns, and does nothing before the scene has loaded.
+  // app launches or returns. A press before the scene has loaded switches the
+  // console on, and the scene skips its opening when it arrives.
   useEffect(() => {
-    litRef.current = lit
     if (lit) music.current?.start()
     else music.current?.stop()
   }, [lit])
@@ -190,12 +198,32 @@ export default function DsiLab() {
     setOpened(true)
   }, [cue])
 
-  const register = useCallback((fn: () => void) => {
-    power.current = fn
-    // For tests: a press from here on reaches the console.
-    const w = window as unknown as { __dsiLab?: Record<string, unknown> }
-    w.__dsiLab = { ...w.__dsiLab, powerReady: true }
-  }, [])
+  // Each move's sounds, as the console makes it.
+  useEffect(() => c.onMove((prev, next, t) => cuesFor(prev, next, t).forEach(cue)), [c, cue])
+  // The arrow keys' sounds, read off what the rail and the lists already do.
+  // shortcut: guessed from the DOM 60 ms after the key, since a press past a
+  // list's end is no console move; make bumps moves to retire this.
+  useEffect(() => {
+    // The list the arrow keys move is the one whose items carry data-idx
+    // (useListNav's contract), on whichever screen it is; the top screen's own
+    // aria-current marks are not that list. Items can be images with no text,
+    // so the position is what is compared.
+    const current = () => document.querySelector('.dsi-screen [data-idx][aria-current="true"]')?.getAttribute('data-idx') ?? null
+    const onKey = (e: KeyboardEvent) => {
+      if (!/^Arrow(Left|Right|Up|Down)$/.test(e.key) || e.metaKey || e.ctrlKey || e.altKey) return
+      const p = c.get().phase
+      if (p === 'menu' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) cue('move')
+      else if (p === 'app') {
+        // A list item stayed current: pressed past the end.
+        const before = current()
+        if (before === null) return
+        setTimeout(() => cue(current() === before ? 'bump' : 'move'), 60)
+      }
+    }
+    // Capture phase, so `before` is read ahead of the list's own key handler.
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [c, cue])
 
   const registerSkip = useCallback((fn: () => void) => {
     skipIntro.current = fn
@@ -205,7 +233,7 @@ export default function DsiLab() {
   useEffect(
     () => () => {
       const w = window as unknown as { __dsiLab?: Record<string, unknown> }
-      w.__dsiLab = { powerReady: false }
+      w.__dsiLab = {}
     },
     [],
   )
@@ -248,7 +276,7 @@ export default function DsiLab() {
           <NoWebGL />
         </div>
       ) : webgl ? (
-        <DsiScene night={night} prebuild={SHOW_THEME_BUTTON} caseKey={caseKey} onPress={press} register={register} onLit={setLit} lit={lit} onCue={cue} onOpened={onOpened} registerSkip={registerSkip} onProgress={onProgress} onReady={onReady} />
+        <DsiScene night={night} prebuild={SHOW_THEME_BUTTON} caseKey={caseKey} console={c} onPress={press} onOpened={onOpened} registerSkip={registerSkip} onProgress={onProgress} onReady={onReady} />
       ) : null}
       {webgl !== false && <LoadingScreen value={progress} done={ready} />}
 
