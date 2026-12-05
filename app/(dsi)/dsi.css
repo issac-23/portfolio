@@ -1812,7 +1812,7 @@ a.dsi-card:focus-visible { outline: 2px solid var(--dsi-start); outline-offset: 
   font-family: var(--font-rounded);
   pointer-events: none;
 }
-/* Who's site it is, in the shortcuts' corner, above the pills. */
+/* Whose site it is, in the shortcuts' corner, above the pills. */
 .dsi-lab .dsi-identity {
   top: 12px;
   left: 12px;
