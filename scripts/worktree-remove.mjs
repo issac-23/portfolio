@@ -51,7 +51,9 @@ if (fs.existsSync(modules) && !isLink) {
   if (users.length) fail(`Refusing: ${modules} is the shared install that ${users.length} other worktree(s) link to.`)
 }
 if (isLink) {
-  fs.rmdirSync(modules) // junctions and dir symlinks on Windows
+  // Windows junctions take rmdir; a symlink elsewhere takes unlink (rmdir throws ENOTDIR on it).
+  if (process.platform === 'win32') fs.rmdirSync(modules)
+  else fs.unlinkSync(modules)
   console.log('Unlinked node_modules (shared install untouched).')
 }
 
