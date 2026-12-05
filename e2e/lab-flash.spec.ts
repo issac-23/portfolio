@@ -33,7 +33,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('a launch in the 3D lab flashes both screens', async ({ page }) => {
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await page.locator('canvas').waitFor({ timeout: 30_000 })
   // The lab sets window.__dsiLab in an effect, so it marks hydration. Then one
   // press of the screen-reader power button, which ends in the same press as
@@ -64,7 +64,7 @@ test('a launch in the 3D lab flashes both screens', async ({ page }) => {
 })
 
 test('the launch zoom in the 3D lab grows from the middle of the selected icon', async ({ page }) => {
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await page.locator('canvas').waitFor({ timeout: 30_000 })
   await page.waitForFunction(() => '__dsiLab' in window, null, { timeout: 30_000 })
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })

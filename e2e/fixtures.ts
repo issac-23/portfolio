@@ -11,10 +11,32 @@ import { test as base, expect } from '@playwright/test'
  *
  * The boot screen is skipped unless a test asks for it with `boot: true`.
  * It swallows the first key on purpose, which every other test would trip on.
+ *
+ * WebGL is off unless a test asks for it with `webgl: true`, so / falls back to
+ * the 2D console the home specs are about. The lab project turns it on
+ * (playwright.config.ts).
  */
-export const test = base.extend<{ expectedErrors: RegExp[]; boot: boolean; consoleErrors: string[]; skipBoot: void }>({
+export type Options = { expectedErrors: RegExp[]; boot: boolean; webgl: boolean }
+
+export const test = base.extend<Options & { consoleErrors: string[]; skipBoot: void; noWebGL: void }>({
   expectedErrors: [[], { option: true }],
   boot: [false, { option: true }],
+  webgl: [false, { option: true }],
+  noWebGL: [
+    async ({ context, webgl }, use) => {
+      if (!webgl) {
+        await context.addInitScript(() => {
+          const get = HTMLCanvasElement.prototype.getContext
+          HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, id: string, ...rest: unknown[]) {
+            if (/^(webgl2?|experimental-webgl)$/.test(id)) return null
+            return (get as (...a: unknown[]) => unknown).call(this, id, ...rest)
+          } as typeof get
+        })
+      }
+      await use()
+    },
+    { auto: true },
+  ],
   skipBoot: [
     async ({ page, boot }, use) => {
       if (!boot) await page.addInitScript(() => sessionStorage.setItem('dsi-booted', '1'))

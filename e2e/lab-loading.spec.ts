@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures'
 // Types window.__dsiLab.
-import type {} from '../app/lab/dsi-3d/labHooks'
+import type {} from '../components/dsi/lab/labHooks'
 
 /**
  * The 3D lab's loading screen: a progress bar that counts up while the scene
@@ -26,7 +26,7 @@ test('the loading screen counts up to 100 and goes away once the scene draws', a
     }
     new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-valuenow'] })
   })
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   const bar = page.getByRole('progressbar', { name: 'Loading the 3D DSi' })
   await expect(bar).toHaveAttribute('aria-valuemin', '0')
   await expect(bar).toHaveAttribute('aria-valuemax', '100')
@@ -64,7 +64,7 @@ test('the level is built and every shader linked before the loading screen goes'
     }
     requestAnimationFrame(look)
   })
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await page.waitForFunction(() => (window as unknown as { __links: Links }).__links.atPhase !== null, null, { timeout: 120_000 })
   // Long enough for a deferred build, which used to come a few frames in and then link two dozen programs.
   await page.waitForTimeout(4000)
@@ -90,7 +90,7 @@ test.describe('a window resized while the shaders compile', () => {
         }
       }
     })
-    await page.goto('/lab/dsi-3d')
+    await page.goto('/')
     // 60 is the model loaded; from there the shaders compile.
     await page.waitForFunction(() => Number(document.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')) >= 60, null, { timeout: 120_000, polling: 10 })
     // Portrait, so the level's aspect changes and it is built again.
@@ -101,18 +101,38 @@ test.describe('a window resized while the shaders compile', () => {
 })
 
 test.describe('a model that fails to load', () => {
-  // The aborted request, and the loader's error as React reports it on its way to the lab's error page.
+  // The aborted request, and the loader's error as React reports it on its way to the 3D page's error boundary.
   // One pattern: Playwright would read a two-item array here as a value plus fixture options.
   test.use({ expectedErrors: [/net::ERR_FAILED|Could not load \/models\/dsi\.glb/] })
 
-  test('shows the lab message and the way home, not a generic error page', async ({ page }) => {
+  test('falls back to the 2D console in place, not a generic error page', async ({ page }) => {
     await page.route('**/dsi.glb', r => r.abort())
-    await page.goto('/lab/dsi-3d')
-    const home = page.getByRole('link', { name: 'The regular DSi home page' })
-    await expect(home).toBeVisible({ timeout: 60_000 })
-    await expect(home).toHaveAttribute('href', '/')
-    await expect(page.getByText(/can.t show the 3D DSi/)).toBeVisible()
-    await expect(page.locator('main.dsi-lab')).toHaveAttribute('data-look', 'night')
+    await page.goto('/')
+    await page.locator('.dsi-stage .dsi-rail[data-ready]').waitFor({ state: 'attached', timeout: 60_000 })
+    await expect(page.locator('.dsi-stage .dsi-device')).toBeVisible()
+    await expect(page.locator('main.dsi-lab')).toHaveCount(0)
+    await expect(page.locator('canvas')).toHaveCount(0)
+    await expect(page.getByRole('navigation', { name: 'Shortcuts' })).toBeVisible()
+    await expect(page.getByText('Application error')).toHaveCount(0)
+  })
+})
+
+test.describe("the scene's code failing to load", () => {
+  // The aborted chunk, and webpack's error as React reports it on its way to the error boundary.
+  test.use({ expectedErrors: [/net::ERR_FAILED|Loading chunk \S+ failed/] })
+
+  test('also falls back to the 2D console in place', async ({ page }) => {
+    // three ships only in the scene's lazy chunks, so this fails the scene's import and nothing else.
+    await page.route('**/_next/static/chunks/**/*.js', async route => {
+      const res = await route.fetch()
+      const body = await res.text()
+      if (body.includes('WebGLRenderer')) return route.abort()
+      return route.fulfill({ response: res, body })
+    })
+    await page.goto('/')
+    await page.locator('.dsi-stage .dsi-rail[data-ready]').waitFor({ state: 'attached', timeout: 60_000 })
+    await expect(page.locator('.dsi-stage .dsi-device')).toBeVisible()
+    await expect(page.locator('main.dsi-lab')).toHaveCount(0)
     await expect(page.getByText('Application error')).toHaveCount(0)
   })
 })

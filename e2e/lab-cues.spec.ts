@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 // Types window.__dsiLab.
-import type {} from '../app/lab/dsi-3d/labHooks'
+import type {} from '../components/dsi/lab/labHooks'
 import { APPS } from './helpers/dsi'
 import type { AppName } from '../components/dsi/apps'
 
@@ -17,7 +17,7 @@ import type { AppName } from '../components/dsi/apps'
 const cues = (page: Page) => page.evaluate(() => window.__dsiLab!.sfxLog!())
 
 async function openLabApp(page: Page, app: AppName) {
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   // The scene loads in the browser only; Enter before anything has focus is POWER.
   await expect.poll(() => page.evaluate(() => !!document.querySelector('canvas') && !!window.__dsiLab), { timeout: 30_000 }).toBe(true)
   // The screens appear once the opening (spin, then lid) is over; under software GL that takes a while.

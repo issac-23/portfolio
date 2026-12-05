@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { APPS } from './helpers/dsi'
-import type { ButtonSpot } from '../app/lab/dsi-3d/labHooks'
+import type { ButtonSpot } from '../components/dsi/lab/labHooks'
 import type { Button } from '../components/dsi/input'
 
 /**
@@ -21,7 +21,7 @@ const selected = (page: Page) => page.locator('.dsi-slot[aria-current="true"]').
 // (lab-intro does): under software GL it can take minutes to draw on a cold start.
 async function openLab(page: Page) {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
   await expect.poll(() => page.evaluate(() => typeof window.__dsiLab?.pressButton), { timeout: 30_000 }).toBe('function')
 }
@@ -53,6 +53,22 @@ test('the D-pad, A and B drive a lit console: move the rail, open an app, go bac
   await press(page, 'b')
   await expect.poll(() => consolePhase(page), { timeout: 30_000 }).toBe('menu')
   await expect.poll(() => selected(page), { timeout: 15_000 }).toBe(APPS[1])
+})
+
+test('a link to an app opens the console on that app, and the address keeps it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/#projects')
+  await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
+  await expect.poll(() => consolePhase(page), { timeout: 30_000 }).toBe('app')
+  await expect(page.getByRole('list', { name: 'Game cards' })).toBeAttached({ timeout: 30_000 })
+  await expect(page.getByRole('button', { name: 'Power off' })).toBeAttached()
+  expect(new URL(page.url()).hash).toBe('#projects')
+
+  // B goes back to the menu, on the linked app's slot.
+  await expect.poll(() => page.evaluate(() => typeof window.__dsiLab?.pressButton), { timeout: 30_000 }).toBe('function')
+  await press(page, 'b')
+  await expect.poll(() => consolePhase(page), { timeout: 30_000 }).toBe('menu')
+  await expect.poll(() => selected(page), { timeout: 15_000 }).toBe('Projects')
 })
 
 test('the model buttons do nothing while the console is off', async ({ page }) => {
@@ -199,10 +215,11 @@ test('after the lab remounts (client navigation away and back), every target sti
   const offsets = () => page.evaluate(() => window.__dsiLab!.hitOffsets!())
   for (const o of await offsets()) expect(o.off, o.hit).toBeLessThan(0.001)
 
-  // A client-side round trip keeps the loaded model in memory, so the scene is reused.
+  // A client-side round trip keeps the loaded model in memory, so the scene is reused. Plain view is the way away.
+  await page.evaluate(() => (window as unknown as { next: { router: { push: (u: string) => void } } }).next.router.push('/?view=plain'))
+  await page.waitForURL(u => u.search === '?view=plain', { timeout: 30_000 })
+  await expect(page.locator('canvas')).toHaveCount(0, { timeout: 30_000 })
   await page.evaluate(() => (window as unknown as { next: { router: { push: (u: string) => void } } }).next.router.push('/'))
-  await page.waitForURL(u => !u.pathname.startsWith('/lab'), { timeout: 30_000 })
-  await page.evaluate(() => (window as unknown as { next: { router: { push: (u: string) => void } } }).next.router.push('/lab/dsi-3d'))
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
   await expect.poll(() => page.evaluate(() => typeof window.__dsiLab?.hitOffsets), { timeout: 30_000 }).toBe('function')
   for (const o of await offsets()) expect(o.off, o.hit).toBeLessThan(0.001)
@@ -237,7 +254,7 @@ test('System Settings ends in a Credits row with the model attribution on the up
 
 test('Reduce motion switched on in the lab System Settings stops the clouds drifting at once, and off lets them go again', async ({ page }) => {
   // Not openLab: with the device asking for reduced motion the level is still from the start, and nothing would drift to stop.
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
   await expect.poll(() => page.evaluate(() => typeof window.__dsiLab?.pressButton), { timeout: 30_000 }).toBe('function')
   const clouds = () => page.evaluate(() => window.__dsiLab!.levelStats!().clouds)

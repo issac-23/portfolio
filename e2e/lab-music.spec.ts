@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type { LabHooks } from '../app/lab/dsi-3d/labHooks'
+import type { LabHooks } from '../components/dsi/lab/labHooks'
 
 // The lab keeps its music loop's flag on window.__dsiLab.musicPlaying. The 3D
 // POWER button and the screen-reader button both end in the same `press`, so
@@ -16,7 +16,7 @@ const ready = async (page: import('@playwright/test').Page) => {
 }
 
 test('powering off the lab console stops the music, powering on starts it again', async ({ page }) => {
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await ready(page)
   expect(await playing(page)).toBe(false)
 
@@ -35,7 +35,7 @@ test('powering off the lab console stops the music, powering on starts it again'
 })
 
 test('a POWER press the console ignores mid-launch leaves the music playing', async ({ page }) => {
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await ready(page)
   const toggle = page.getByRole('button', { name: /^Power (on|off)$/ })
   await toggle.evaluate((el) => (el as HTMLButtonElement).click())
@@ -55,7 +55,7 @@ test('a POWER press the console ignores mid-launch leaves the music playing', as
 })
 
 test('muting the music silences it but not the sound effects', async ({ page }) => {
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await ready(page)
 
   const toggle = page.getByRole('button', { name: /^Power (on|off)$/ })
@@ -87,7 +87,7 @@ test('muting the music silences it but not the sound effects', async ({ page }) 
 
 test('a remembered mute keeps the music silent but the sound effects audible', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('dsi-lab-muted', '1'))
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await ready(page)
   await expect(page.getByRole('button', { name: 'Unmute music' })).toBeVisible()
 
@@ -119,7 +119,7 @@ const powerOn = async (page: import('@playwright/test').Page) => {
 }
 
 test('a hidden page pauses the music and suspends the audio, and visible brings it back', async ({ page }) => {
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await ready(page)
   await powerOn(page)
   await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
@@ -135,7 +135,7 @@ test('a hidden page pauses the music and suspends the audio, and visible brings 
 })
 
 test('a page hidden while the console is off stays silent when it is visible again', async ({ page }) => {
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await ready(page)
   const toggle = page.getByRole('button', { name: /^Power (on|off)$/ })
   await powerOn(page)
@@ -151,7 +151,7 @@ test('a page hidden while the console is off stays silent when it is visible aga
 
 test('a muted console stays silent across hide and show', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('dsi-lab-muted', '1'))
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await ready(page)
   await powerOn(page)
   const level = () => page.evaluate(() => window.__dsiLab!.musicLevel?.() ?? null)
@@ -169,7 +169,7 @@ test('a muted console stays silent across hide and show', async ({ page }) => {
 })
 
 test('hide and show in the same task still end running and playing', async ({ page }) => {
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await ready(page)
   await powerOn(page)
   await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
@@ -190,7 +190,7 @@ test('hide and show in the same task still end running and playing', async ({ pa
 })
 
 test('a click after a refused background resume unlocks the audio', async ({ page }) => {
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await ready(page)
   await powerOn(page)
   await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('running')
@@ -210,7 +210,7 @@ test('a click after a refused background resume unlocks the audio', async ({ pag
 })
 
 test('pagehide drops the music, and the next POWER press builds a fresh one', async ({ page }) => {
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await ready(page)
   await powerOn(page)
   await expect.poll(() => audioState(page), { timeout: 20_000 }).toBe('running')
@@ -224,7 +224,7 @@ test('pagehide drops the music, and the next POWER press builds a fresh one', as
 })
 
 test('a lit console restored after pagehide plays again on the next tap, and stays on', async ({ page }) => {
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await ready(page)
   await powerOn(page)
   await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
@@ -244,7 +244,7 @@ test('a lit console restored after pagehide plays again on the next tap, and sta
 })
 
 test('POWER pressed first after a restore switches the console off without a burst of music', async ({ page }) => {
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await ready(page)
   await powerOn(page)
   await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
@@ -265,7 +265,7 @@ test('POWER pressed first after a restore switches the console off without a bur
 })
 
 test('a key press after a restore also brings the music back', async ({ page }) => {
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await ready(page)
   await powerOn(page)
   await expect.poll(() => playing(page), { timeout: 20_000 }).toBe(true)
@@ -281,7 +281,7 @@ test('a key press after a restore also brings the music back', async ({ page }) 
 })
 
 test('a key pressed during the boot, after a restore, still brings the music back', async ({ page }) => {
-  await page.goto('/lab/dsi-3d')
+  await page.goto('/')
   await ready(page)
   // All in one evaluate: the boot is short, and its key skip sits on window in
   // capture, ahead of the document, and swallows the key.
