@@ -268,7 +268,7 @@ export default function DsiLab({ children, footer }: { children?: ReactNode; foo
         type="button"
         onClick={press}
         aria-label={lit ? 'Power off' : 'Power on'}
-        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-12 focus:z-50 focus:rounded focus:bg-[#0e4155] focus:px-3 focus:py-1.5 focus:text-sm focus:text-white"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-[4.5rem] focus:z-50 focus:rounded focus:bg-[#0e4155] focus:px-3 focus:py-1.5 focus:text-sm focus:text-white"
       >
         {lit ? 'Power off' : 'Power on'}
       </button>

@@ -180,6 +180,7 @@
   /* Isolated so the scene's z-index -1 stays above this background and
      below everything else on the stage. */
   isolation: isolate;
+  position: relative;
   /* The sky in hard bands, the way an 8-bit palette would draw it. */
   background: linear-gradient(
     180deg,
@@ -1666,6 +1667,22 @@ a.dsi-card:focus-visible { outline: 2px solid var(--dsi-start); outline-offset: 
   text-decoration: none;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
 }
+.dsi-identity {
+  position: absolute;
+  top: 4px;
+  left: clamp(8px, 1.25vw, 24px);
+  /* Leaves the pills' corner of the shortcuts row clear on a narrow window. */
+  max-width: calc(100% - 200px - 2 * clamp(8px, 1.25vw, 24px));
+  margin: 0;
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: var(--dsi-panel);
+  color: var(--dsi-accent-ink);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.25;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
 .dsi-shortcuts a:hover { text-decoration: underline; }
 .dsi-shortcuts a:focus-visible { outline: 2px solid var(--dsi-accent-ink); outline-offset: 2px; }
 
@@ -1794,6 +1811,21 @@ a.dsi-card:focus-visible { outline: 2px solid var(--dsi-start); outline-offset: 
   transform: translateX(-50%);
   font-family: var(--font-rounded);
   pointer-events: none;
+}
+/* Who's site it is, in the shortcuts' corner, above the pills. */
+.dsi-lab .dsi-identity {
+  top: 12px;
+  left: 12px;
+  z-index: 50;
+  max-width: none;
+  font-family: var(--font-rounded);
+}
+.dsi-lab .dsi-shortcuts { top: 40px; }
+/* Under the case and music controls and the button hint, which a single line
+   would run into, so the shortcuts take the top-left corner back. */
+@media (max-width: 620px) {
+  .dsi-lab .dsi-identity { top: 112px; right: 12px; width: fit-content; }
+  .dsi-lab .dsi-shortcuts { top: 12px; }
 }
 /* Too narrow for both rows up top: the shortcuts sit centred above the line. */
 @media (max-width: 400px) {
