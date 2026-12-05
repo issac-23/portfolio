@@ -16,6 +16,8 @@ extra dependency) cover the Spotify route and the weekly counts: run them with
 in CI; run them with `npm run test:e2e:lab`. Locally on Windows they draw WebGL on the GPU
 (ANGLE D3D11); `E2E_SOFTWARE_GL=1` keeps the software renderer CI uses.
 
+Extra worktrees: `npm run worktree:add -- <name>` and `npm run worktree:remove -- <name> [--delete-branch]` keep the shared `node_modules` junction safe (never `git worktree remove --force` it).
+
 Spotify section broken: `node scripts/spotify-auth.mjs --check`; details in
 `SPOTIFY_SETUP.md`.
 
