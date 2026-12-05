@@ -112,7 +112,7 @@ test('the home page is indexed and canonical @desktop-only', async ({ page }) =>
 
 test('the resume is one Tab from the top of the page', async ({ page }) => {
   await openMenu(page)
-  const resume = page.getByRole('navigation', { name: 'Shortcuts' }).getByRole('link', { name: 'Resume' })
+  const resume = page.getByRole('navigation', { name: 'Shortcuts' }).getByRole('link', { name: 'Résumé' })
   await expect(resume).toHaveAttribute('href', '/resume.pdf')
   await page.keyboard.press('Tab') // skip link
   await page.keyboard.press('Tab')
