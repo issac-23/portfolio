@@ -17,6 +17,12 @@
 // CI is a single checkout and skips the lock. E2E_LOCK_TIMEOUT_MIN changes how
 // long to wait (default 30). A lock only counts as stale when its pid is no
 // longer running, so a slow but healthy run keeps it however long it takes.
+//
+// So a hung run cannot wait forever (the lock held, the machine busy), the
+// Playwright run gets --global-timeout 60 min unless the caller passes one.
+// E2E_GLOBAL_TIMEOUT_MIN changes the default; an empty or malformed value uses
+// 60. The build is not counted, only the tests. The limit is the same for
+// --lab, whose specs are slower per test but few.
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -25,6 +31,10 @@ import path from 'node:path'
 const LOCK = path.join(os.tmpdir(), 'portfolio-e2e.lock')
 const TIMEOUT_MS = Number(process.env.E2E_LOCK_TIMEOUT_MIN ?? 30) * 60_000
 const POLL_MS = 2_000
+// Whole-run cap for `playwright test`, in minutes, from E2E_GLOBAL_TIMEOUT_MIN.
+const globalTimeoutMin = Number(process.env.E2E_GLOBAL_TIMEOUT_MIN)
+const GLOBAL_TIMEOUT_MS =
+  (Number.isFinite(globalTimeoutMin) && globalTimeoutMin > 0 ? globalTimeoutMin : 60) * 60_000
 // An unreadable lock is probably being written right now; give it this long.
 const GRACE_MS = 10_000
 // Overall CPU use at or above this before the tests start counts as busy.
@@ -188,7 +198,12 @@ if (useLock) {
 // --lab runs only the /lab specs, which the config skips otherwise.
 const lab = process.argv.includes('--lab')
 const rawArgs = process.argv.slice(2).filter((a) => a !== '--lab')
-const args = rawArgs.map((a) => JSON.stringify(a)).join(' ')
+// --global-timeout=N and --global-timeout N both mean the caller chose.
+const argsChooseTimeout = rawArgs.some((a) => /^--global-timeout(=|$)/.test(a))
+const args = [
+  ...rawArgs.map((a) => JSON.stringify(a)),
+  ...(argsChooseTimeout ? [] : [`--global-timeout=${GLOBAL_TIMEOUT_MS}`]),
+].join(' ')
 // --workers, --workers=N, -j, -jN and -j=N all choose the count themselves.
 const argsChooseWorkers = rawArgs.some((a) => /^(--workers(=|$)|-j)/.test(a))
 let code = await run('npx next build')
