@@ -40,7 +40,17 @@ if (dirty) fail(`Refusing: ${wt} has uncommitted changes:\n${dirty}\nCommit, sta
 
 // lstat sees a junction as a link; unlink only the link, so the shared install is never touched.
 const modules = path.join(wt, 'node_modules')
-if (fs.existsSync(modules) && fs.lstatSync(modules).isSymbolicLink()) {
+const isLink = fs.existsSync(modules) && fs.lstatSync(modules).isSymbolicLink()
+// A real node_modules here may be the install other worktrees link to; git would delete it with the folder.
+if (fs.existsSync(modules) && !isLink) {
+  const users = git('worktree', 'list', '--porcelain')
+    .split(/\r?\n/)
+    .filter((l) => l.startsWith('worktree '))
+    .map((l) => path.join(l.slice(9), 'node_modules'))
+    .filter((m) => fs.existsSync(m) && real(m) === real(modules) && real(path.dirname(m)) !== real(wt))
+  if (users.length) fail(`Refusing: ${modules} is the shared install that ${users.length} other worktree(s) link to.`)
+}
+if (isLink) {
   fs.rmdirSync(modules) // junctions and dir symlinks on Windows
   console.log('Unlinked node_modules (shared install untouched).')
 }
