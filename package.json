@@ -8,6 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "check": "npm run lint && npm run typecheck:e2e && npm run typecheck:unit && npm run test:unit && npm run test:e2e",
+    "worktree:add": "node scripts/worktree-add.mjs",
+    "worktree:remove": "node scripts/worktree-remove.mjs",
     "check:analytics": "node scripts/verify-analytics.mjs",
     "shots:notfound": "node scripts/notfound-shot.mjs",
     "og": "node scripts/og.mjs",
