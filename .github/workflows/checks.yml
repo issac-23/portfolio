@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -45,6 +46,15 @@ jobs:
       # Starts its own next start on 3100 against the build above.
       - name: End-to-end tests
         run: npx playwright test
+
+      # The steps above stub WebGL out, so they only see the 2D console. This one
+      # draws the 3D DSi at / in software WebGL, as the lab suite does
+      # (playwright.config.ts), and checks POWER brings up the menu.
+      - name: 3D smoke test
+        run: npx playwright test lab-smoke
+        timeout-minutes: 10
+        env:
+          E2E_LAB: '1'
 
       - name: Keep the trace when e2e fails
         if: failure()

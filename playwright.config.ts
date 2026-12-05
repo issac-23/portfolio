@@ -42,7 +42,8 @@ const PORT = Number(
 // get the 2D console (e2e/fixtures.ts). Headless Chromium draws WebGL in software
 // (SwiftShader) unless told otherwise, which starves the page on CI runners and
 // loads a laptop more than the rest of the suite together. They run only on
-// demand: E2E_LAB=1 (or `npm run test:e2e:lab`) runs just them.
+// demand: E2E_LAB=1 (or `npm run test:e2e:lab`) runs just them. CI also runs
+// lab-smoke on every PR (checks.yml) and the whole set on PRs touching the 3D DSi.
 const LAB_SPECS = /lab-[^/\\]*\.spec\.ts$/
 const lab = !!process.env.E2E_LAB
 // Locally on Windows the lab draws on the machine's GPU through ANGLE's Direct3D 11 backend (a Windows-only flag),

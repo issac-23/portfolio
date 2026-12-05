@@ -1,12 +1,18 @@
 name: lab
 
-# The 3D lab's specs are skipped on every PR (see playwright.config.ts), so
-# this runs them once a week and on demand, to catch shared code breaking
-# the 3D DSi at /. One worker: the scene renders in software WebGL here, and two
-# pages at once starved each other until the tests timed out.
+# Every PR runs only lab-smoke of the 3D lab's specs (checks.yml), so this
+# runs them all once a week, on demand, and on PRs that touch the 3D DSi or
+# its specs, to catch shared code breaking the 3D DSi at /. One worker: the
+# scene renders in software WebGL here, and two pages at once starved each
+# other until the tests timed out.
 on:
   schedule:
     - cron: '0 9 * * 1'
+  pull_request:
+    paths:
+      - 'components/dsi/lab/**'
+      - 'e2e/lab-*.spec.ts'
+      - '.github/workflows/lab.yml'
   workflow_dispatch:
 
 permissions:
@@ -15,6 +21,8 @@ permissions:
 jobs:
   lab-tests:
     runs-on: ubuntu-latest
+    # The full set takes about 40 min in software WebGL; cap it well short of the 6 h default.
+    timeout-minutes: 75
 
     steps:
       - uses: actions/checkout@v4
