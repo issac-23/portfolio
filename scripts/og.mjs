@@ -39,7 +39,18 @@ const html = `<!doctype html>
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 } })
 await page.setContent(html, { waitUntil: 'load' })
-await page.waitForTimeout(1800)
+// The fonts come from Google: offline or blocked, the card would be drawn in Georgia and system-ui, so it isn't written.
+const fontsOk = await page.evaluate(async () => {
+  await document.fonts.ready
+  // Not fonts.check(): it also says yes when the family has no font face at all, as when the stylesheet never came.
+  const loaded = (family) => [...document.fonts].some((f) => f.family.replace(/"/g, '') === family && f.status === 'loaded')
+  return loaded('DM Serif Display') && loaded('Inter')
+})
+if (!fontsOk) {
+  await browser.close()
+  console.error('DM Serif Display or Inter did not load (offline?); public/og.png left as it was.')
+  process.exit(1)
+}
 await page.screenshot({ path: 'public/og.png' })
 await browser.close()
 console.log('wrote public/og.png')
