@@ -143,8 +143,8 @@ export function move(s: ConsoleState, t: Trigger, env: ConsoleEnv): ConsoleState
 export const BOOTED_KEY = 'dsi-booted'
 export const MOTION_KEY = 'dsi-motion'
 export const BOOT_DATASET = 'boot'
-export const MOTION_DATASET = 'motion'
-export const PLAIN_QUERY = 'view=plain'
+const MOTION_DATASET = 'motion'
+const PLAIN_QUERY = 'view=plain'
 
 // Both run inline before first paint, so they are built here from the same
 // names the console uses afterwards rather than written out a second time.
