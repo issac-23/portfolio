@@ -861,22 +861,30 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
           restored.current?.abort()
           restored.current = new AbortController()
           const { signal } = restored.current
+          // The grace only counts while the tab is visible: a phone may hold a hidden tab's context until it's shown again.
+          let gone = false
+          const arm = () => {
+            clearTimeout(lostTimer.current)
+            if (gone && !document.hidden) lostTimer.current = setTimeout(() => setLost(true), CONTEXT_GRACE_MS)
+          }
           gl.domElement.addEventListener(
             'webglcontextlost',
             () => {
-              clearTimeout(lostTimer.current)
-              lostTimer.current = setTimeout(() => setLost(true), CONTEXT_GRACE_MS)
+              gone = true
+              arm()
             },
             { signal },
           )
           gl.domElement.addEventListener(
             'webglcontextrestored',
             () => {
+              gone = false
               clearTimeout(lostTimer.current)
               setGen(g => g + 1)
             },
             { signal },
           )
+          document.addEventListener('visibilitychange', arm, { signal })
         }}
         camera={{ position: [0, 2.6, 6.2], fov: 30 }}
         gl={{ alpha: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.05, outputColorSpace: SRGBColorSpace }}
