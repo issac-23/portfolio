@@ -788,6 +788,10 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
     labHooks().caseColor = () => (!shellCompiled ? 'no-shell' : caseUniforms.uUse.value ? caseUniforms.uCase.value.getHexString() : 'model')
   }, [caseKey])
   const drag = useRef<Drag>({ active: false, id: -1, x: 0, y: 0, yaw: 0, pitch: 0 })
+  useEffect(() => {
+    // For the headless checks: the drag as the pointer handlers left it.
+    labHooks().drag = () => ({ active: drag.current.active, x: drag.current.x, y: drag.current.y })
+  }, [])
   const [software, setSoftware] = useState(false)
   const origin = useRef({ x: 0, y: 0 })
   // Decided at load: with less motion the model starts open and skips the intro. See the lab rules in console.ts.
@@ -814,7 +818,8 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
       className="absolute inset-0 cursor-grab touch-none active:cursor-grabbing"
       onPointerDown={e => {
         // Only a press on the canvas drags the model. A press on a screen is the page's.
-        if ((e.target as HTMLElement).tagName !== 'CANVAS') return
+        // A second finger mid-drag is not a new drag: the first one keeps it.
+        if ((e.target as HTMLElement).tagName !== 'CANVAS' || drag.current.active) return
         ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
         const d = drag.current
         d.active = true
@@ -832,11 +837,15 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
         d.x = clamp((e.clientX - origin.current.x) * 0.006, yawLimit)
         d.y = clamp((e.clientY - origin.current.y) * 0.004, MAX_PITCH)
       }}
-      onPointerUp={() => {
-        drag.current.active = false
+      onPointerUp={e => {
+        if (e.pointerId === drag.current.id) drag.current.active = false
       }}
-      onPointerCancel={() => {
-        drag.current.active = false
+      onPointerCancel={e => {
+        if (e.pointerId === drag.current.id) drag.current.active = false
+      }}
+      // However the drag's pointer goes (even with its pointerup lost), its capture ends, so a drag can't stick and lock out new ones.
+      onLostPointerCapture={e => {
+        if (e.pointerId === drag.current.id) drag.current.active = false
       }}
     >
       <Canvas
