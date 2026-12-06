@@ -3,7 +3,7 @@
 import { createPortal as domPortal } from 'react-dom'
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { Canvas, createPortal, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
-import { ContactShadows, Environment, Html, Lightformer, useGLTF, useProgress } from '@react-three/drei'
+import { ContactShadows, Environment, Html, Lightformer, PerformanceMonitor, useGLTF, useProgress } from '@react-three/drei'
 import {
   ACESFilmicToneMapping,
   Box3,
@@ -789,6 +789,8 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
   }, [caseKey])
   const drag = useRef<Drag>({ active: false, id: -1, x: 0, y: 0, yaw: 0, pitch: 0 })
   const [software, setSoftware] = useState(false)
+  // A weak GPU (an older phone at 2x or 3x) that can't keep up: one step down to dpr 1, never back up, so it doesn't flicker.
+  const [slow, setSlow] = useState(false)
   const origin = useRef({ x: 0, y: 0 })
   // Decided at load: with less motion the model starts open and skips the intro. See the lab rules in console.ts.
   const still = useMemo(() => lessMotion(), [])
@@ -842,7 +844,7 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
       <Canvas
         frameloop={compiled ? 'always' : 'never'}
         // Software GL fills every pixel on the CPU, so there it draws fewer of them (a little softer; about a fifth off each frame headless).
-        dpr={software ? 0.75 : [1, 2]}
+        dpr={software ? 0.75 : slow ? 1 : [1, 2]}
         onCreated={({ gl }) => {
           setSoftware(softwareGL(gl.getContext()))
           // A restored context has lost what was drawn once (the environment map, the resting shadow): draw them again.
@@ -853,6 +855,7 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
         camera={{ position: [0, 2.6, 6.2], fov: 30 }}
         gl={{ alpha: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.05, outputColorSpace: SRGBColorSpace }}
       >
+        {!software && !slow && <PerformanceMonitor onDecline={() => setSlow(true)} />}
         <Level3D night={night} prebuild={prebuild} onBuilt={levelBuilt} />
         {/* Studio lighting. A low key from the left rakes across the plastic so edges and engraving catch it; the rest of the light is in the environment below, as a few hard-edged softboxes whose reflections run along the edges. Almost no flat fill, so the black stays black and keeps its shape. */}
         <hemisphereLight args={['#eaf4ff', '#8fa7b8', 0.08]} />
