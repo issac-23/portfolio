@@ -115,3 +115,21 @@ test('refreshes right away when a hidden tab comes back, not at the next tick', 
   await expect(listening(page)).toContainText('Now playing: Pink + White')
   expect(polls).toBe(1)
 })
+
+test('a deep link does not pull the page back once the visitor has scrolled @desktop-only', async ({ page }) => {
+  let answer = () => {}
+  const held = new Promise<void>(r => (answer = r))
+  await page.unroute('**/api/spotify/now-playing')
+  await page.route('**/api/spotify/now-playing', async r => {
+    await held
+    return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ isPlaying: false, recentTracks: [track('Ivy')] }) })
+  })
+  await page.goto('/?view=plain#plain-about')
+  await expect(listening(page)).toContainText('Checking Spotify')
+  await page.mouse.wheel(0, 800)
+  await page.waitForFunction(() => document.getElementById('plain-about')!.getBoundingClientRect().top < -200)
+  answer()
+  await expect(listening(page).getByText('Recently played:')).toBeVisible()
+  // Still where the visitor scrolled to, not back at About.
+  expect(await page.evaluate(() => document.getElementById('plain-about')!.getBoundingClientRect().top)).toBeLessThan(-200)
+})
