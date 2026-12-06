@@ -121,8 +121,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       suppressHydrationWarning
     >
       <head>
-        {/* Sets the theme before first paint: stored choice wins, else the OS preference. */}
-        <script dangerouslySetInnerHTML={{ __html: `(function(){try{var t=localStorage.getItem('theme');var d=t?t==='dark':!window.matchMedia||window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.classList.toggle('dark',d)}catch(e){document.documentElement.classList.add('dark')}})()` }} />
+        {/* Sets the theme before first paint: stored choice wins, else the OS preference. Blocked storage counts as no choice, as Settings reads it. */}
+        <script dangerouslySetInnerHTML={{ __html: `(function(){var t=null;try{t=localStorage.getItem('theme')}catch(e){}var d=t?t==='dark':!window.matchMedia||window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.classList.toggle('dark',d)})()` }} />
       </head>
       <body className="font-sans">
         {/* Targets #main-content, which every route renders, rather than
