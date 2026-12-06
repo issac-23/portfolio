@@ -92,7 +92,8 @@ export async function GET(req: Request) {
     return Response.json(
       {
         isPlaying: data.is_playing,
-        ...toItemTrack(data.item),
+        // A paused track's fields are never read, so only a playing one sends them.
+        ...(data.is_playing ? toItemTrack(data.item) : {}),
         recentTracks: data.is_playing ? [] : recentTracks,
         week,
       },
