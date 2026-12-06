@@ -24,6 +24,15 @@ const files = (await readdir(DIR, { withFileTypes: true }))
   .filter((d) => d.isFile() && /\.(jpe?g|png)$/i.test(d.name))
   .map((d) => d.name)
 
+// Every output is <stem>.jpg, so two photos with one stem (a.jpeg and a.jpg)
+// would overwrite each other, and one original with it. Stop before touching any.
+const byStem = Map.groupBy(files, (n) => path.parse(n).name.toLowerCase())
+const clashes = [...byStem.values()].filter((names) => names.length > 1)
+if (clashes.length) {
+  console.error(`Rename these first; they would share an output file:\n${clashes.map((c) => `  ${c.join(', ')}`).join('\n')}`)
+  process.exit(1)
+}
+
 const results = []
 const skipped = []
 
