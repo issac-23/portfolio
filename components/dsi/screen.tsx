@@ -180,13 +180,32 @@ export function useListNav({ container, count, selected, onSelect, cols = 1 }: L
   })
 
   // Arrival only, and when the list first has something to focus: a list
-  // that fills in late (the resume's pages) still gets it. Afterwards focus
-  // moves with the user.
+  // that fills in late (the resume's pages) still gets it, unless the user
+  // has pressed a key or clicked since it opened, and so already moved on.
+  // Afterwards focus moves with the user.
   const arrived = useRef(false)
+  const opened = useRef(false)
+  const moved = useRef(false)
   useEffect(() => {
+    // From the next tick: the key or click that opened the app may still be on its way up to window.
+    const stop = new AbortController()
+    const mark = () => {
+      moved.current = true
+    }
+    const id = setTimeout(() => {
+      for (const type of ['keydown', 'pointerdown']) window.addEventListener(type, mark, { once: true, signal: stop.signal })
+    })
+    return () => {
+      clearTimeout(id)
+      stop.abort()
+    }
+  }, [])
+  useEffect(() => {
+    const late = opened.current
+    opened.current = true
     if (!count || arrived.current) return
     arrived.current = true
-    item(selected)?.focus({ preventScroll: true })
+    if (!late || !moved.current) item(selected)?.focus({ preventScroll: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [count > 0])
 
