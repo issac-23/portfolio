@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { plural } from './apps'
 import { externalProps } from '@/data/links'
 import { useListeningWeek, useNowPlaying } from '../useNowPlaying'
@@ -11,10 +11,21 @@ export default function PlainListening() {
   const week = useListeningWeek()
 
   // The list grows once Spotify answers, which pushes a deep-linked section
-  // below it out of view, so scroll to the address again when it settles.
+  // below it out of view, so scroll to the address again when it settles,
+  // unless the visitor has already moved on (scrolled, tapped or used a key).
   const settled = s.kind !== 'loading'
+  const moved = useRef(false)
   useEffect(() => {
-    if (settled && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView()
+    const stop = new AbortController()
+    const mark = () => {
+      moved.current = true
+    }
+    for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown'])
+      window.addEventListener(type, mark, { once: true, passive: true, signal: stop.signal })
+    return () => stop.abort()
+  }, [])
+  useEffect(() => {
+    if (settled && location.hash && !moved.current) document.getElementById(location.hash.slice(1))?.scrollIntoView()
   }, [settled])
 
   if (s.kind === 'loading') return <p>Checking Spotify…</p>
