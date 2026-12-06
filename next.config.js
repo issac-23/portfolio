@@ -15,6 +15,13 @@ const nextConfig = {
       { source: '/lab/dsi-3d', destination: '/', permanent: true },
     ]
   },
+  // Plain view is its own static page, so / needn't read the query and can be
+  // served static too. The URL stays /?view=plain.
+  async rewrites() {
+    return {
+      beforeFiles: [{ source: '/', has: [{ type: 'query', key: 'view', value: 'plain' }], destination: '/plain' }],
+    }
+  },
   images: {
     remotePatterns: [
       {
