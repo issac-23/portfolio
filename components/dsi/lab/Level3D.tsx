@@ -1397,7 +1397,7 @@ function build(v: View, dark: boolean, tilt: number, lite = false) {
     writeItems(coinMesh, coins)
     if (ripple) ripple.offset.x = (ripple.offset.x - dt * 0.03) % 1
     T.fall.offset.y = (T.fall.offset.y + dt * 0.7) % 1
-    setMist(clock)
+    if (!lite) setMist(clock) // the mist is not added when lite
   }
   return { root, placeDsiShadow, clouds: () => clouds.map(c => c.p.map(n => Math.round(n * 100) / 100)), drift, dispose: () => {
       // The instance buffers go with each InstancedMesh; the rest only hold tracked geometry and materials. The painted textures are cached, so they stay.
