@@ -763,6 +763,8 @@ export interface DsiSceneProps {
 // The loading screen's count: this code arriving, then the model and its textures, then the shaders; the first frame is 100.
 const CODE_PCT = 10
 const MODEL_PCT = 60
+// A lost WebGL context restored within this long (a quick GPU reset) keeps the 3D scene; one gone longer is taken as gone for good.
+const CONTEXT_GRACE_MS = 4000
 const SHADERS_PCT = 95
 
 export default function DsiScene({ console: c, onPress, onOpened, registerSkip, night, prebuild, caseKey, onProgress, onReady }: DsiSceneProps) {
@@ -802,12 +804,22 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
   const [topEl, setTopEl] = useState<HTMLElement | null>(null)
   const [bottomEl, setBottomEl] = useState<HTMLElement | null>(null)
   const [gen, setGen] = useState(0)
-  // The canvas's context-restored listener, dropped with the scene.
+  // The canvas's context-lost and -restored listeners, dropped with the scene, and the grace timer a lost context starts.
   const restored = useRef<AbortController | null>(null)
-  useEffect(() => () => restored.current?.abort(), [])
+  const lostTimer = useRef<ReturnType<typeof setTimeout>>()
+  const [lost, setLost] = useState(false)
+  useEffect(
+    () => () => {
+      restored.current?.abort()
+      clearTimeout(lostTimer.current)
+    },
+    [],
+  )
   const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v))
 
   const shell = useCallback((s: ScreenNodes) => <Screens {...s} console={c} topEl={topEl} bottomEl={bottomEl} />, [c, topEl, bottomEl])
+  // Thrown in render, not in the timer, so HomeConsole's boundary catches it and puts the 2D console in place.
+  if (lost) throw new Error('The WebGL context was lost and not restored')
 
   return (
     <div
@@ -848,7 +860,23 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
           // A restored context has lost what was drawn once (the environment map, the resting shadow): draw them again.
           restored.current?.abort()
           restored.current = new AbortController()
-          gl.domElement.addEventListener('webglcontextrestored', () => setGen(g => g + 1), { signal: restored.current.signal })
+          const { signal } = restored.current
+          gl.domElement.addEventListener(
+            'webglcontextlost',
+            () => {
+              clearTimeout(lostTimer.current)
+              lostTimer.current = setTimeout(() => setLost(true), CONTEXT_GRACE_MS)
+            },
+            { signal },
+          )
+          gl.domElement.addEventListener(
+            'webglcontextrestored',
+            () => {
+              clearTimeout(lostTimer.current)
+              setGen(g => g + 1)
+            },
+            { signal },
+          )
         }}
         camera={{ position: [0, 2.6, 6.2], fov: 30 }}
         gl={{ alpha: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.05, outputColorSpace: SRGBColorSpace }}
