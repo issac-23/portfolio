@@ -50,6 +50,9 @@ console.log(
 )
 if (scriptOk && globalsOk) {
   console.log('The obfuscated script path only exists once Web Analytics is enabled in the dashboard.')
+} else {
+  // So a script or CI step running this check fails with it.
+  process.exitCode = 1
 }
 
 await browser.close()
