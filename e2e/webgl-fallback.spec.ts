@@ -16,7 +16,7 @@ test('without WebGL, / shows the 2D console and nothing of the 3D one', async ({
   await expect(page.locator('canvas')).toHaveCount(0)
   await expect(page.getByRole('progressbar', { name: 'Loading the 3D DSi' })).toHaveCount(0)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Issac Ip — CS + Economics at Northeastern')
-  await expect(page.getByRole('navigation', { name: 'Shortcuts' }).getByRole('link')).toHaveText(['Resume', 'Plain view'])
+  await expect(page.getByRole('navigation', { name: 'Shortcuts' }).getByRole('link')).toHaveText(['Résumé', 'Plain view'])
   await expect(page.locator('.dsi-disclaimer')).toBeVisible()
   // The fixture fails the test on any console error or uncaught exception.
 })

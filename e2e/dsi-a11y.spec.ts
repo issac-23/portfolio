@@ -75,7 +75,7 @@ test('the skip link is the first stop and moves focus into the page @desktop-onl
   // The next Tab carries on from inside main, so the resume and the way out
   // are right there.
   await page.keyboard.press('Tab')
-  await expect(page.getByRole('link', { name: 'Resume' })).toBeFocused()
+  await expect(page.getByRole('link', { name: 'Résumé' })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('link', { name: 'Plain view' })).toBeFocused()
 })

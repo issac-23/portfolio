@@ -14,14 +14,14 @@ export default function DsiPage({ searchParams }: { searchParams: { view?: strin
   // The same on both consoles.
   const lead = (
     <>
-      {/* What a search result or a screen reader should lead with: who, not
-          which console. */}
-      <h1 className="sr-only">Issac Ip — CS + Economics at Northeastern</h1>
+      {/* What a search result, a screen reader and a visitor should lead with:
+          who, not which console. */}
+      <h1 className="dsi-identity">Issac Ip — CS + Economics at Northeastern</h1>
       {/* The two things a recruiter is most likely here for, ahead of the
           device in the tab order, so nobody has to learn the DSi to get them. */}
       <nav className="dsi-shortcuts" aria-label="Shortcuts">
         <a href={RESUME_PDF} {...newTabProps}>
-          Resume
+          Résumé
         </a>
         <ViewLink to="plain">Plain view</ViewLink>
       </nav>
