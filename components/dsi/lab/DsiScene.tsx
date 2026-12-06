@@ -843,6 +843,10 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
       onPointerCancel={e => {
         if (e.pointerId === drag.current.id) drag.current.active = false
       }}
+      // However the drag's pointer goes (even with its pointerup lost), its capture ends, so a drag can't stick and lock out new ones.
+      onLostPointerCapture={e => {
+        if (e.pointerId === drag.current.id) drag.current.active = false
+      }}
     >
       <Canvas
         frameloop={compiled ? 'always' : 'never'}
