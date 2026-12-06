@@ -130,6 +130,8 @@ test('a deep link does not pull the page back once the visitor has scrolled @des
   await page.waitForFunction(() => document.getElementById('plain-about')!.getBoundingClientRect().top < -200)
   answer()
   await expect(listening(page).getByText('Recently played:')).toBeVisible()
+  // The page scrolls smoothly, so give a pull-back time to land before looking.
+  await page.waitForTimeout(1500)
   // Still where the visitor scrolled to, not back at About.
   expect(await page.evaluate(() => document.getElementById('plain-about')!.getBoundingClientRect().top)).toBeLessThan(-200)
 })
