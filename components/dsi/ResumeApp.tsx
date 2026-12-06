@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { profile } from '@/data/profile'
 import { AppLower, useListNav } from './screen'
-import { RESUME_PDF as PDF, loadResume } from './resumePdf'
+import { RESUME_PDF as PDF } from '@/data/links'
+import { loadResume } from './resumePdf'
 
 // The PDF's own section headings, in order. They are what the booklet is
 // for, so they are the contents page; if the resume gains a section, add it.

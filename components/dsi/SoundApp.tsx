@@ -1,10 +1,11 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import Image from 'next/image'
 import { plural } from './apps'
 import { AppLower } from './screen'
 import { externalProps } from '@/data/links'
-import { useListeningWeek, useNowPlaying } from '../useNowPlaying'
+import { useListeningWeek, useNowPlaying, type Track } from '../useNowPlaying'
 
 // The box size lives in CSS, so it can change per screen size; `size` is
 // only the intrinsic size handed to next/image.
@@ -15,6 +16,29 @@ function Art({ src, size, big }: { src?: string; size: number; big?: boolean }) 
     <span className={cls}>
       <Image src={src} alt="" width={size} height={size} />
     </span>
+  )
+}
+
+/** One row of a track list. A local or partial item has no Spotify page, so it stays plain text. */
+function TrackCard({ t, children }: { t: Track; children?: ReactNode }) {
+  const inner = (
+    <>
+      <Art src={t.albumImageUrl} size={30} />
+      <span className="dsi-card-text">
+        <b>{t.title}</b>
+        <span>{t.artist}</span>
+      </span>
+      {children}
+    </>
+  )
+  return (
+    <li>
+      {t.songUrl ? (
+        <a className="dsi-card" href={t.songUrl} {...externalProps(t.songUrl)}>{inner}</a>
+      ) : (
+        <div className="dsi-card dsi-card-static">{inner}</div>
+      )}
+    </li>
   )
 }
 
@@ -88,28 +112,11 @@ export function SoundLists({ onBack }: { onBack: () => void }) {
           </ul>
           <h3 className="dsi-list-head">Top songs this week</h3>
           <ul className="dsi-tracks">
-            {week.topTracks.map(t => {
-              // A local or partial item has no Spotify page, so it stays plain text.
-              const inner = (
-                <>
-                  <Art src={t.albumImageUrl} size={30} />
-                  <span className="dsi-card-text">
-                    <b>{t.title}</b>
-                    <span>{t.artist}</span>
-                  </span>
-                  <span className="dsi-card-status">{plural(t.plays, 'play', 'plays')}</span>
-                </>
-              )
-              return (
-                <li key={`${t.title}|${t.artist}`}>
-                  {t.songUrl ? (
-                    <a className="dsi-card" href={t.songUrl} {...externalProps(t.songUrl)}>{inner}</a>
-                  ) : (
-                    <div className="dsi-card dsi-card-static">{inner}</div>
-                  )}
-                </li>
-              )
-            })}
+            {week.topTracks.map(t => (
+              <TrackCard key={`${t.title}|${t.artist}`} t={t}>
+                <span className="dsi-card-status">{plural(t.plays, 'play', 'plays')}</span>
+              </TrackCard>
+            ))}
           </ul>
         </>
       )}
@@ -117,26 +124,7 @@ export function SoundLists({ onBack }: { onBack: () => void }) {
         <>
           <h3 className="dsi-list-head">Recently played</h3>
           <ul className="dsi-tracks" aria-label="Recently played">
-            {recent.map(t => {
-              const inner = (
-                <>
-                  <Art src={t.albumImageUrl} size={30} />
-                  <span className="dsi-card-text">
-                    <b>{t.title}</b>
-                    <span>{t.artist}</span>
-                  </span>
-                </>
-              )
-              return (
-                <li key={`${t.title}|${t.artist}`}>
-                  {t.songUrl ? (
-                    <a className="dsi-card" href={t.songUrl} {...externalProps(t.songUrl)}>{inner}</a>
-                  ) : (
-                    <div className="dsi-card dsi-card-static">{inner}</div>
-                  )}
-                </li>
-              )
-            })}
+            {recent.map(t => <TrackCard key={`${t.title}|${t.artist}`} t={t} />)}
           </ul>
         </>
       )}

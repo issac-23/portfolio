@@ -47,7 +47,7 @@ function write(key: string, value: string | null) {
 
 const systemDark = () => window.matchMedia('(prefers-color-scheme: dark)').matches
 
-export function getTheme(): ThemeChoice {
+function getTheme(): ThemeChoice {
   const t = read('theme')
   return t === 'light' || t === 'dark' ? t : 'auto'
 }
