@@ -126,7 +126,9 @@ test('a deep link does not pull the page back once the visitor has scrolled @des
   })
   await page.goto('/?view=plain#plain-about')
   await expect(listening(page)).toContainText('Checking Spotify')
+  // The wheel is what tells the page the visitor moved; the jump puts them past About whatever the page's height then.
   await page.mouse.wheel(0, 800)
+  await page.evaluate(() => window.scrollTo({ top: document.getElementById('plain-about')!.offsetTop + 800, behavior: 'instant' }))
   await page.waitForFunction(() => document.getElementById('plain-about')!.getBoundingClientRect().top < -200)
   answer()
   await expect(listening(page).getByText('Recently played:')).toBeVisible()
