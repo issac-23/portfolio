@@ -136,3 +136,38 @@ test.describe("the scene's code failing to load", () => {
     await expect(page.getByText('Application error')).toHaveCount(0)
   })
 })
+
+// Forces a context loss on the drawn scene's canvas, through the extension a GPU reset would act like; restores it after restoreMs unless null.
+const loseContext = (restoreMs: number | null) => {
+  const ext = document.querySelector('canvas')!.getContext('webgl2')!.getExtension('WEBGL_lose_context')!
+  ext.loseContext()
+  if (restoreMs !== null) setTimeout(() => ext.restoreContext(), restoreMs)
+}
+
+test.describe('a WebGL context lost for good', () => {
+  // The scene's error as React reports it on its way to the error boundary.
+  test.use({ expectedErrors: [/WebGL context was lost and not restored/] })
+
+  test('falls back to the 2D console once the grace period is up', async ({ page }) => {
+    await page.goto('/')
+    await page.waitForFunction(() => !!document.querySelector('canvas')?.dataset.phase, null, { timeout: 120_000 })
+    await page.evaluate(loseContext, null)
+    await page.locator('.dsi-stage .dsi-rail[data-ready]').waitFor({ state: 'attached', timeout: 30_000 })
+    await expect(page.locator('.dsi-stage .dsi-device')).toBeVisible()
+    await expect(page.locator('main.dsi-lab')).toHaveCount(0)
+    await expect(page.locator('canvas')).toHaveCount(0)
+    await expect(page.getByText('Application error')).toHaveCount(0)
+  })
+})
+
+test('a WebGL context restored within the grace period keeps the 3D scene', async ({ page }) => {
+  await page.goto('/')
+  await page.waitForFunction(() => !!document.querySelector('canvas')?.dataset.phase, null, { timeout: 120_000 })
+  await page.evaluate(loseContext, 500)
+  await page.waitForFunction(() => !document.querySelector('canvas')!.getContext('webgl2')!.isContextLost(), null, { timeout: 10_000 })
+  // Past the grace period (4 s from the loss): had the timer survived the restore, the 2D console would be up by now.
+  await page.waitForTimeout(5000)
+  await expect(page.locator('main.dsi-lab')).toHaveCount(1)
+  await expect(page.locator('canvas')).toHaveCount(1)
+  await expect(page.locator('.dsi-stage')).toHaveCount(0)
+})
