@@ -39,6 +39,7 @@ import {
 } from 'three'
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useLessMotion } from '@/components/dsi/prefs'
+import { CAMERA_ELEVATION, INTRO_ELEVATION } from './camera'
 import { labHooks } from './labHooks'
 import { levelTextures, rng } from './levelTextures'
 
@@ -51,7 +52,7 @@ import { levelTextures, rng } from './levelTextures'
  *
  * It is built in its own frame (x right, y up, the path running toward -z)
  * and the whole group is tilted so the camera, which really looks down on the
- * DSi at CAMERA_ELEVATION, sees the level from a shallow angle: a horizon
+ * DSi at CAMERA_ELEVATION (camera.ts), sees the level from a shallow angle: a horizon
  * near the top of the view and the ground receding to it. Once the DSi is open
  * the camera is higher and sees mostly the near ground, so that is where the
  * small detail (grass tufts, flowers, rocks, fence, stream) goes.
@@ -63,9 +64,7 @@ import { levelTextures, rng } from './levelTextures'
  * has a pointer handler, so clicks and drags go to the DSi.
  */
 
-// The angle the level was laid out for (DsiScene's INTRO_ELEVATION); it is placed for the camera's resting pose, read back from the scene.
-const CAMERA_ELEVATION = 0.7
-const INTRO_ELEV = 0.7
+// The level is laid out for the camera's shut-DSi pose (INTRO_ELEVATION); it is placed for the camera's resting pose, read back from the scene.
 // How far the camera looks down on the level itself.
 const GAZE = 0.14
 // The level's ground sits this far below the DSi's middle, and is pushed this
@@ -354,8 +353,8 @@ function build(v: View, dark: boolean, tilt: number, lite = false) {
     return Math.atan2(pathX(z - dz) - pathX(z + dz), -2 * dz)
   }
   // The waterfall pours off a cliff at the stream's head, on the left.
-  const wideModeEarly = v.wide > 0.5
-  const fallX = across(v.wide > 0.5 ? -0.6 : -0.7, -50)
+  const wideMode = v.wide > 0.5
+  const fallX = across(wideMode ? -0.6 : -0.7, -50)
   // The stream wanders across the meadow; the bridge is where the path meets it.
   const streamZ = (x: number) => STREAM_Z + 1.5 * Math.sin(x * 0.075 + 0.8) + 0.8 * Math.sin(x * 0.19)
   const STREAM_W = 1.9
@@ -433,7 +432,7 @@ function build(v: View, dark: boolean, tilt: number, lite = false) {
   }
   const toOpen = makeProj(v.cam, v.elev)
   // Half way through the intro's rise: the camera between its low and high poses.
-  const toMid = makeProj(new Vector3().lerpVectors(v.icam, v.cam, 0.5), (INTRO_ELEV + v.elev) / 2)
+  const toMid = makeProj(new Vector3().lerpVectors(v.icam, v.cam, 0.5), (INTRO_ELEVATION + v.elev) / 2)
   const lerpW = (a: number, b: number) => a + (b - a) * v.wide
   // The shut and spinning DSi in the intro, as one box (wide: a broad low box; tall: nearly the width of the screen).
   const introRect: Rect = [-lerpW(0.87, 0.6), -lerpW(0.32, 0.72), lerpW(0.87, 0.6), lerpW(0.34, 0.62)]
@@ -768,7 +767,7 @@ function build(v: View, dark: boolean, tilt: number, lite = false) {
     const introB = lerpW(-0.15, -0.36)
     const hw = Math.min(0.92, halfX * 0.9)
     return [0, 0.25, 0.5, 0.75, 1].map(t => {
-      const f = makeProj(new Vector3().lerpVectors(v.icam, v.cam, t), INTRO_ELEV + (v.elev - INTRO_ELEV) * t)
+      const f = makeProj(new Vector3().lerpVectors(v.icam, v.cam, t), INTRO_ELEVATION + (v.elev - INTRO_ELEVATION) * t)
       const yb = introB * (1 - t) + -halfY * t
       return [f, [-hw * 0.8, yb - 0.2, hw * 0.8, yb + 0.03] as Rect] as const
     })
@@ -783,7 +782,7 @@ function build(v: View, dark: boolean, tilt: number, lite = false) {
   const fallH = 13
   const cliffs: Item[] = []
   // Smaller on a tall window, where the level is seen narrow.
-  const fk = wideModeEarly ? 1 : 0.5
+  const fk = wideMode ? 1 : 0.5
   {
     const boulder = (x: number, z: number, sx: number, sy: number, sz: number, c: number) => cliffs.push({ p: [fallX + x * fk, sy * 0.3 * fk, fallZ + z * fk], s: [sx * 0.85 * fk, sy * 0.85 * fk, sz * 0.85 * fk], ry: sr() * 6, color: P.rock[c % P.rock.length] })
     boulder(0, -4.4, 11.5, 15, 5.5, 0)
@@ -862,14 +861,13 @@ function build(v: View, dark: boolean, tilt: number, lite = false) {
     mistGeo.getAttribute('position').needsUpdate = true
   }
   setMist(0)
-  const mist = new Points(mistGeo, track(new PointsMaterial({ map: T.mist, color: P.mist, size: wideModeEarly ? 5.5 : 3, sizeAttenuation: true, transparent: true, opacity: (wideModeEarly ? 0.42 : 0.2) * (dark ? 0.35 : 1), depthWrite: false, toneMapped: false })))
+  const mist = new Points(mistGeo, track(new PointsMaterial({ map: T.mist, color: P.mist, size: wideMode ? 5.5 : 3, sizeAttenuation: true, transparent: true, opacity: (wideMode ? 0.42 : 0.2) * (dark ? 0.35 : 1), depthWrite: false, toneMapped: false })))
   mist.frustumCulled = false
   if (!lite) root.add(mist)
 
   // The landmark at the path's far end: a hillside fort (one squat tower, a gatehouse, a stepped wall), a stone arch bridge
   // and a windmill. It is placed to the left of the path's end, away from the flag, and only if it fits whole in the frame
   // clear of the DSi and the button; otherwise it is left out (the hills and mountains carry the skyline).
-  const wideMode = v.wide > 0.5
   const LM_X0 = wideMode ? -38 : -17
   const LM_X1 = wideMode ? 36 : 12
   const lm = (() => {
@@ -1324,7 +1322,7 @@ function build(v: View, dark: boolean, tilt: number, lite = false) {
     sInv.copy(root.matrixWorld).invert()
     cam.getWorldDirection(sFwd)
     const e = Math.asin(Math.max(-1, Math.min(1, -sFwd.y)))
-    const t = smooth((e - INTRO_ELEV) / (v.elev - INTRO_ELEV))
+    const t = smooth((e - INTRO_ELEVATION) / (v.elev - INTRO_ELEVATION))
     const yb = lerpW(-0.15, -0.36) * (1 - t) + -halfY * t
     // A small, tight oval just under the device's lower edge.
     const yc = yb - 0.015
@@ -1361,7 +1359,7 @@ function build(v: View, dark: boolean, tilt: number, lite = false) {
     // A soft glow: a big additive disc behind the moon, turned to face the camera.
     const halo = new Mesh(track(new PlaneGeometry(MOON_R * 6.5, MOON_R * 6.5)), track(new MeshBasicMaterial({ map: T.mist, color: '#a9bdf0', fog: false, transparent: true, opacity: 0.85, depthWrite: false, blending: AdditiveBlending, toneMapped: false })))
     halo.position.copy(moon.position)
-    halo.rotation.x = -CAMERA_ELEVATION - v.tilt
+    halo.rotation.x = -INTRO_ELEVATION - v.tilt
     halo.renderOrder = -1
     root.add(halo)
   }
@@ -1398,7 +1396,7 @@ function build(v: View, dark: boolean, tilt: number, lite = false) {
     writeItems(coinMesh, coins)
     if (ripple) ripple.offset.x = (ripple.offset.x - dt * 0.03) % 1
     T.fall.offset.y = (T.fall.offset.y + dt * 0.7) % 1
-    setMist(clock)
+    if (!lite) setMist(clock) // the mist is not added when lite
   }
   return { root, placeDsiShadow, clouds: () => clouds.map(c => c.p.map(n => Math.round(n * 100) / 100)), drift, dispose: () => {
       // The instance buffers go with each InstancedMesh; the rest only hold tracked geometry and materials. The painted textures are cached, so they stay.
@@ -1458,8 +1456,8 @@ export default function Level3D({ night: dark, prebuild, onBuilt }: { night: boo
   const builtIntro = layout?.introAt ?? null
   const px = useMemo(() => pxKey.split('x').map(Number) as [number, number], [pxKey])
   const view = useMemo(() => {
-    const dir = new Vector3(0, Math.sin(CAMERA_ELEVATION), Math.cos(CAMERA_ELEVATION))
-    const tilt = -(CAMERA_ELEVATION - GAZE)
+    const dir = new Vector3(0, Math.sin(INTRO_ELEVATION), Math.cos(INTRO_ELEVATION))
+    const tilt = -(INTRO_ELEVATION - GAZE)
     const up = new Vector3(0, Math.cos(tilt), Math.sin(tilt))
     const fwd = new Vector3(0, -Math.sin(tilt), Math.cos(tilt))
     const origin = up.clone().multiplyScalar(-GAP).addScaledVector(dir, -PUSH)
@@ -1478,7 +1476,7 @@ export default function Level3D({ night: dark, prebuild, onBuilt }: { night: boo
       origin,
       tilt,
       cam: camWorld,
-      elev: 0.95,
+      elev: CAMERA_ELEVATION,
       w: px[0],
       h: px[1],
     }

@@ -37,6 +37,7 @@ import { useConsoleValue, type Console } from '@/components/dsi/useConsole'
 import { lessMotion } from '@/components/dsi/prefs'
 import Level3D, { softwareGL } from './Level3D'
 import { CASES, type CaseKey } from './caseColors'
+import { CAMERA_ELEVATION, INTRO_ELEVATION } from './camera'
 import { labHooks, type ButtonSpot } from './labHooks'
 
 // CC-BY-4.0 attribution for the model, shown under System Settings > Credits.
@@ -67,9 +68,6 @@ const INTRO_YAW = Math.PI
 const CLOSED_SCALE = 0.85
 // Where the camera sits, as an angle above the table, and how much of the view
 // the open model may fill (NDC, 1 is the edge). The bottom edge leaves a margin below the model.
-const CAMERA_ELEVATION = 0.95
-// While the DSi is shut and spinning the camera sits lower, at this angle, and rises to CAMERA_ELEVATION as it turns round.
-const INTRO_ELEVATION = 0.7
 const FILL_X = 0.97
 const FILL_Y = 0.9
 // The live screens are laid out at this many CSS px and scaled onto the model.

@@ -316,7 +316,7 @@ export default function DsiLab({ children, footer }: { children?: ReactNode; foo
               aria-pressed={caseKey === c.key}
               data-testid={`case-${c.key}`}
               className={`h-4 w-4 rounded-full border border-white/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${caseKey === c.key ? 'ring-2 ring-white ring-offset-1 ring-offset-[#0e4155]' : ''}`}
-              style={{ background: c.swatch }}
+              style={{ background: c.hex }}
             />
           ))}
         </div>
