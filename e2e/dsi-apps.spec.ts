@@ -245,3 +245,26 @@ test('Resume reads or downloads the booklet', async ({ page }) => {
   await expect(dl).toHaveAttribute('href', '/resume.pdf')
   await expect(dl).toHaveAttribute('download', '')
 })
+
+test('a page list that arrives late leaves focus where the user moved it @desktop-only', async ({ page }) => {
+  // A two-page booklet (pdf.js rebuilds the missing xref), held until the user has moved on.
+  const twoPages =
+    '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>endobj\n' +
+    '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\n4 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\n' +
+    'trailer<</Root 1 0 R>>\n%%EOF\n'
+  let release = () => {}
+  const held = new Promise<void>(r => (release = r))
+  await page.route('**/resume.pdf', async r => {
+    await held
+    return r.fulfill({ contentType: 'application/pdf', body: twoPages })
+  })
+  await openApp(page, 'Resume')
+  const dl = page.getByRole('link', { name: 'Download resume (PDF)' })
+  await dl.focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  await expect(dl).toBeFocused()
+  release()
+  await expect(page.getByRole('list', { name: 'Pages' }).getByRole('button')).toHaveCount(2)
+  await expect(dl).toBeFocused()
+})
