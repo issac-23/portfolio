@@ -353,8 +353,8 @@ function build(v: View, dark: boolean, tilt: number, lite = false) {
     return Math.atan2(pathX(z - dz) - pathX(z + dz), -2 * dz)
   }
   // The waterfall pours off a cliff at the stream's head, on the left.
-  const wideModeEarly = v.wide > 0.5
-  const fallX = across(v.wide > 0.5 ? -0.6 : -0.7, -50)
+  const wideMode = v.wide > 0.5
+  const fallX = across(wideMode ? -0.6 : -0.7, -50)
   // The stream wanders across the meadow; the bridge is where the path meets it.
   const streamZ = (x: number) => STREAM_Z + 1.5 * Math.sin(x * 0.075 + 0.8) + 0.8 * Math.sin(x * 0.19)
   const STREAM_W = 1.9
@@ -782,7 +782,7 @@ function build(v: View, dark: boolean, tilt: number, lite = false) {
   const fallH = 13
   const cliffs: Item[] = []
   // Smaller on a tall window, where the level is seen narrow.
-  const fk = wideModeEarly ? 1 : 0.5
+  const fk = wideMode ? 1 : 0.5
   {
     const boulder = (x: number, z: number, sx: number, sy: number, sz: number, c: number) => cliffs.push({ p: [fallX + x * fk, sy * 0.3 * fk, fallZ + z * fk], s: [sx * 0.85 * fk, sy * 0.85 * fk, sz * 0.85 * fk], ry: sr() * 6, color: P.rock[c % P.rock.length] })
     boulder(0, -4.4, 11.5, 15, 5.5, 0)
@@ -861,14 +861,13 @@ function build(v: View, dark: boolean, tilt: number, lite = false) {
     mistGeo.getAttribute('position').needsUpdate = true
   }
   setMist(0)
-  const mist = new Points(mistGeo, track(new PointsMaterial({ map: T.mist, color: P.mist, size: wideModeEarly ? 5.5 : 3, sizeAttenuation: true, transparent: true, opacity: (wideModeEarly ? 0.42 : 0.2) * (dark ? 0.35 : 1), depthWrite: false, toneMapped: false })))
+  const mist = new Points(mistGeo, track(new PointsMaterial({ map: T.mist, color: P.mist, size: wideMode ? 5.5 : 3, sizeAttenuation: true, transparent: true, opacity: (wideMode ? 0.42 : 0.2) * (dark ? 0.35 : 1), depthWrite: false, toneMapped: false })))
   mist.frustumCulled = false
   if (!lite) root.add(mist)
 
   // The landmark at the path's far end: a hillside fort (one squat tower, a gatehouse, a stepped wall), a stone arch bridge
   // and a windmill. It is placed to the left of the path's end, away from the flag, and only if it fits whole in the frame
   // clear of the DSi and the button; otherwise it is left out (the hills and mountains carry the skyline).
-  const wideMode = v.wide > 0.5
   const LM_X0 = wideMode ? -38 : -17
   const LM_X1 = wideMode ? 36 : 12
   const lm = (() => {
