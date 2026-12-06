@@ -104,6 +104,15 @@ test.describe('with storage blocked', () => {
     })
   })
 
+  test('the first paint follows the system theme @desktop-only', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.goto('/')
+    await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.reload()
+    await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+  })
+
   test('Theme still cycles Auto, Light Blue, Matte Black @desktop-only', async ({ page }) => {
     await openApp(page, 'System Settings')
     const theme = page.getByRole('button', { name: /^Theme/ })
