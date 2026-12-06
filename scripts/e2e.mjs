@@ -29,7 +29,9 @@ import os from 'node:os'
 import path from 'node:path'
 
 const LOCK = path.join(os.tmpdir(), 'portfolio-e2e.lock')
-const TIMEOUT_MS = Number(process.env.E2E_LOCK_TIMEOUT_MIN ?? 30) * 60_000
+// How long to wait on another run's lock, in minutes, from E2E_LOCK_TIMEOUT_MIN.
+const lockTimeoutMin = Number(process.env.E2E_LOCK_TIMEOUT_MIN)
+const TIMEOUT_MS = (Number.isFinite(lockTimeoutMin) && lockTimeoutMin > 0 ? lockTimeoutMin : 30) * 60_000
 const POLL_MS = 2_000
 // Whole-run cap for `playwright test`, in minutes, from E2E_GLOBAL_TIMEOUT_MIN.
 const globalTimeoutMin = Number(process.env.E2E_GLOBAL_TIMEOUT_MIN)
@@ -81,14 +83,26 @@ function isStale(info) {
   return !isRunning(info.pid)
 }
 
-// Rename rather than delete: if two waiters both see the stale lock, only one
-// rename succeeds, so they cannot both then believe they own it.
-function removeStale() {
+// Rename rather than delete, then check what was moved: if two waiters both saw
+// the stale lock, the slower one may rename away the lock the faster one has
+// just taken. That one belongs to a live run, so it goes back.
+function removeStale(seen) {
   const gone = `${LOCK}.${process.pid}.stale`
   try {
     fs.renameSync(LOCK, gone)
-    fs.rmSync(gone, { force: true })
+  } catch {
+    return
+  }
+  let moved = null
+  try {
+    moved = JSON.parse(fs.readFileSync(gone, 'utf8'))
   } catch {}
+  if (Number.isInteger(moved?.pid) && moved.pid !== seen?.pid && isRunning(moved.pid)) {
+    try {
+      fs.linkSync(gone, LOCK)
+    } catch {}
+  }
+  fs.rmSync(gone, { force: true })
 }
 
 // Write the full JSON to a private temp file, then hard-link it to LOCK. The
@@ -118,7 +132,7 @@ async function acquire() {
     const info = readLock()
     if (isStale(info)) {
       console.log(`[e2e-lock] Taking over a stale lock (pid ${info?.pid ?? '?'}).`)
-      removeStale()
+      removeStale(info)
       continue
     }
     const holder = info ? `pid ${info.pid}, checkout ${info.cwd}` : 'unreadable lock'
