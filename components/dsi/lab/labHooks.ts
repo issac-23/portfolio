@@ -32,6 +32,7 @@ export interface LabHooks {
   introPose?: () => { yaw: number; lid: number }
   cameraElevation?: () => number
   caseColor?: () => string
+  drag?: () => { active: boolean; x: number; y: number }
   // The level (Level3D).
   levelStats?: () => { builds: number; look: 'night' | 'day'; clouds: number[][] }
 }
