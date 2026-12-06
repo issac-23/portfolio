@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from 'next'
 import localFont from 'next/font/local'
 import { Analytics } from '@vercel/analytics/next'
-import { availability } from '@/data/profile'
-import { SITE_URL, SOCIAL } from './site'
+import { availability, channels } from '@/data/profile'
+import { SITE_URL } from './site'
 import './globals.css'
 
 // Self-hosted from the @fontsource packages rather than fetched from Google:
@@ -103,7 +103,8 @@ const personSchema = {
     name: 'Northeastern University',
   },
   knowsAbout: ['Computer Science', 'Economics', 'Software Engineering'],
-  sameAs: [SOCIAL.github, SOCIAL.linkedin],
+  // Profile pages only: the mailto channel is not one.
+  sameAs: channels.filter(c => c.href.startsWith('https:')).map(c => c.href),
 }
 
 export const viewport: Viewport = {

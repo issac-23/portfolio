@@ -8,8 +8,3 @@
  * Note the www: that's the host the site actually serves from.
  */
 export const SITE_URL = 'https://www.issac-ip.com'
-
-export const SOCIAL = {
-  github: 'https://github.com/issac-23',
-  linkedin: 'https://www.linkedin.com/in/issacip1/',
-} as const

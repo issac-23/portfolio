@@ -93,7 +93,7 @@ describe('now-playing route', () => {
     })
     const { body } = await get()
     assert.equal(body.isPlaying, false)
-    assert.equal(body.title, 'Nights')
+    assert.equal(body.title, undefined)
     assert.deepEqual(body.recentTracks.map((t: { title: string }) => t.title), ['A', 'B', 'C', 'D', 'E'])
     assert.equal(body.week.plays, 7)
   })

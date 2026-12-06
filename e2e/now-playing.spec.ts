@@ -31,9 +31,9 @@ test('lists recent tracks once each when nothing is playing', async ({ page }) =
 })
 
 test('shows history for a paused track, which the route sends as not playing', async ({ page }) => {
-  // The route reports a paused track with its fields, isPlaying false and the recent plays.
+  // The route reports a paused track as isPlaying false with the recent plays, and no track fields.
   const recent = [track('Ivy'), track('Pink + White')]
-  await mockSpotify(page, { isPlaying: false, ...track('Nights', 'Frank Ocean'), recentTracks: recent })
+  await mockSpotify(page, { isPlaying: false, recentTracks: recent })
   await page.goto('/?view=plain')
   await expect(listening(page).getByText('Recently played:')).toBeVisible()
   await expect(listening(page)).not.toContainText('Now playing')
