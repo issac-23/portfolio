@@ -12,6 +12,7 @@ import type { Button } from '@/components/dsi/input'
  */
 
 type Point = { x: number; y: number }
+type Edges = { left: number; right: number; bottom: number; top: number }
 
 /** A model button's place on screen: a whole button, or one arm of the D-pad. */
 export type ButtonSpot = 'a' | 'b' | 'dpad' | 'dpad-up' | 'dpad-down' | 'dpad-left' | 'dpad-right'
@@ -33,6 +34,8 @@ export interface LabHooks {
   cameraElevation?: () => number
   caseColor?: () => string
   drag?: () => { active: boolean; x: number; y: number }
+  /** Each screen's drawn surface and the model's screen mesh it covers, edges in mm from the screen's centre (null before it is drawn). */
+  screenFit?: Partial<Record<'top' | 'bottom', () => { mesh: Edges; surface: Edges } | null>>
   // The level (Level3D).
   levelStats?: () => { builds: number; look: 'night' | 'day'; clouds: number[][] }
 }

@@ -219,17 +219,73 @@ function openPoints(root: Object3D, center: Vector3, scale: number) {
 }
 
 /** Hangs a DOM panel on a screen: a CSS3D plane glued to the model's screen frame. */
-function ScreenPanel({ frame, container, setEl }: { frame: Frame; container: Object3D; setEl: (el: HTMLDivElement | null) => void }) {
+function ScreenPanel({ which, frame, container, setEl }: { which: 'top' | 'bottom'; frame: Frame; container: Object3D; setEl: (el: HTMLDivElement | null) => void }) {
   const q = useMemo(
     () => new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(new Vector3(...frame.right), new Vector3(...frame.up), new Vector3(...frame.normal))),
     [frame],
   )
   const pos = useMemo(() => new Vector3(...frame.center).addScaledVector(new Vector3(...frame.normal), 0.0002), [frame])
-  const k = Math.min(frame.width / (PX * PANEL_W), frame.height / (PX * PANEL_H))
+  // The 4:3 panel is stretched to the screen's own shape (1.32 and 1.31, #78): one scale for both sides letterboxed it and the lit glass showed as pale strips.
+  const sx = frame.width / (PX * PANEL_W)
+  const sy = frame.height / (PX * PANEL_H)
+  const group = useRef<Group>(null)
+  const div = useRef<HTMLDivElement | null>(null)
+  const ref = useCallback((el: HTMLDivElement | null) => {
+    div.current = el
+    setEl(el)
+  }, [setEl])
+
+  // For the headless checks: the drawn screen's edges and the model's screen mesh's, in mm on the screen's own axes.
+  useEffect(() => {
+    const fits = (labHooks().screenFit ??= {})
+    fits[which] = () => {
+      const g = group.current
+      const screen = div.current?.querySelector<HTMLElement>('.dsi-screen')
+      if (!g || !div.current || !screen) return null
+      const right = new Vector3(...frame.right)
+      const up = new Vector3(...frame.up)
+      const center = new Vector3(...frame.center)
+      const edges = (pts: Vector3[]) => {
+        const r = pts.map(p => p.clone().sub(center).dot(right))
+        const u = pts.map(p => p.clone().sub(center).dot(up))
+        const mm = (v: number) => v * 1000
+        return { left: mm(Math.min(...r)), right: mm(Math.max(...r)), bottom: mm(Math.min(...u)), top: mm(Math.max(...u)) }
+      }
+      g.updateMatrix()
+      const mesh = container.getObjectByName(which === 'top' ? 'ScreenTop' : 'ScreenBottom') as Mesh
+      container.updateMatrixWorld(true)
+      const toContainer = new Matrix4().copy(container.matrixWorld).invert().multiply(mesh.matrixWorld)
+      const pa = mesh.geometry.getAttribute('position')
+      const meshPts = Array.from({ length: pa.count }, (_, i) => new Vector3().fromBufferAttribute(pa, i).applyMatrix4(toContainer))
+      // Where .dsi-screen sits in the panel, in untransformed CSS px (offsets ignore the CSS3D transform), taken through the panel group's real matrix.
+      const at = (e: HTMLElement) => {
+        let x = 0
+        let y = 0
+        for (let n: HTMLElement | null = e; n; n = n.offsetParent as HTMLElement | null) {
+          x += n.offsetLeft
+          y += n.offsetTop
+        }
+        return { x, y }
+      }
+      const a = at(screen)
+      const b = at(div.current)
+      const x0 = a.x - b.x - PANEL_W / 2
+      const y0 = PANEL_H / 2 - (a.y - b.y)
+      const corners = [
+        [x0, y0],
+        [x0 + screen.offsetWidth, y0 - screen.offsetHeight],
+      ].map(([x, y]) => new Vector3(x * PX, y * PX, 0).applyMatrix4(g.matrix))
+      return { mesh: edges(meshPts), surface: edges(corners) }
+    }
+    return () => {
+      delete fits[which]
+    }
+  }, [which, frame, container])
+
   return createPortal(
-    <group position={pos} quaternion={q} scale={k}>
+    <group ref={group} position={pos} quaternion={q} scale={[sx, sy, sx]}>
       <Html transform>
-        <div ref={setEl} style={{ width: PANEL_W, height: PANEL_H }} />
+        <div ref={ref} style={{ width: PANEL_W, height: PANEL_H }} />
       </Html>
     </group>,
     container,
@@ -697,8 +753,8 @@ function Device({ drag, still, lit, freeze, onPress, onButton, onOpened, registe
         }}
       />
       {/* Only once the lid is up: before that the DOM layer would sit on top of a closed lid. */}
-      {opened && <ScreenPanel frame={rig.top} container={rig.lid} setEl={setTopEl} />}
-      {opened && <ScreenPanel frame={rig.bottom} container={rig.base} setEl={setBottomEl} />}
+      {opened && <ScreenPanel which="top" frame={rig.top} container={rig.lid} setEl={setTopEl} />}
+      {opened && <ScreenPanel which="bottom" frame={rig.bottom} container={rig.base} setEl={setBottomEl} />}
       </group>
     </>
   )
