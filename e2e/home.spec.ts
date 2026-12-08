@@ -121,14 +121,10 @@ test('the resume is one Tab from the top of the page', async ({ page }) => {
 
 const FAN_MADE = 'Fan-made tribute. Not affiliated with or endorsed by Nintendo.'
 
-test('the fan-made line shows on the device page and in plain view', async ({ page }) => {
+test('the fan-made line is in plain view, not under the device', async ({ page }) => {
   await openMenu(page)
-  const line = page.getByText(FAN_MADE)
-  await expect(line).toBeVisible()
-  // Not a Tab stop, and clear of the device.
-  expect(await line.evaluate(e => e.tabIndex)).toBe(-1)
-  const [box, dev] = await Promise.all([line.boundingBox(), page.locator('.dsi-device').boundingBox()])
-  expect(box!.y, 'sits under the device').toBeGreaterThanOrEqual(dev!.y + dev!.height)
+  // It moved into Settings' Credits.
+  await expect(page.getByText(FAN_MADE)).toHaveCount(0)
 
   await page.goto('/?view=plain')
   await expect(page.getByText(FAN_MADE)).toBeVisible()
