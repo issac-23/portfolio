@@ -63,9 +63,9 @@ export const SCREENS: Record<AppId, Screen> = {
     bottom: c => <Channels selected={c.sel} onSelect={c.setSel} onBack={c.back} />,
   },
   resume: {
-    top: c => (
+    top: () => (
       <AppTop>
-        <BookletCover page={c.sel} />
+        <BookletCover />
       </AppTop>
     ),
     bottom: c => <BookletContents selected={c.sel} onSelect={c.setSel} onBack={c.back} />,

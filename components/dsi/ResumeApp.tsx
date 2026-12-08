@@ -3,13 +3,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { profile } from '@/data/profile'
+import { resume, type ResumeEntry } from '@/data/resume'
 import { AppLower, useListNav } from './screen'
 import { RESUME_PDF as PDF } from '@/data/links'
 import { loadResume } from './resumePdf'
-
-// The PDF's own section headings, in order. They are what the booklet is
-// for, so they are the contents page; if the resume gains a section, add it.
-const CONTENTS = ['Education', 'Experience', 'Projects', 'Skills']
 
 /** The resume, once pdf.js has it. Null while loading, and for good if it fails. */
 function useResume() {
@@ -121,9 +118,9 @@ function PagePreview({ doc, page }: { doc: PDFDocumentProxy; page: number }) {
  * Upper screen: the resume itself, once it has loaded. Until then, and if it
  * never does, the booklet's cover.
  */
-export function BookletCover({ page = 0 }: { page?: number }) {
+export function BookletCover() {
   const doc = useResume()
-  return doc ? <PagePreview doc={doc} page={page} /> : <Cover />
+  return doc ? <PagePreview doc={doc} page={0} /> : <Cover />
 }
 
 interface BookletContentsProps {
@@ -132,47 +129,88 @@ interface BookletContentsProps {
   onBack: () => void
 }
 
-/** Lower screen: the contents, the pages when there are several, and the booklet itself. */
+function Entry({ e }: { e: ResumeEntry }) {
+  const meta = [e.org, e.dates].filter(Boolean).join(' · ')
+  return (
+    <li>
+      <div className="dsi-card dsi-card-static dsi-entry">
+        <div className="dsi-card-text">
+          <b>{e.title}</b>
+          {meta && <span>{meta}</span>}
+          {e.note && <span>{e.note}</span>}
+          {e.links && <span>{e.links}</span>}
+          {e.tech && <span>{e.tech}</span>}
+          {e.bullets && (
+            <ul>
+              {e.bullets.map(b => <li key={b}>{b}</li>)}
+            </ul>
+          )}
+        </div>
+      </div>
+    </li>
+  )
+}
+
+/** One section's entries. Its own AppLower, so focus lands on Back as it opens. */
+function SectionDetail({ index, onClose }: { index: number; onClose: () => void }) {
+  const section = resume[index]
+  return (
+    <AppLower onBack={onClose}>
+      <h3 className="dsi-list-head">{section.name}</h3>
+      <ul className="dsi-cards" aria-label={section.name}>
+        {section.entries.map(e => <Entry key={e.title} e={e} />)}
+      </ul>
+    </AppLower>
+  )
+}
+
+/**
+ * Lower screen: the four sections as a list, then View resume. Opening a
+ * section swaps in its entries; Back (or B, or Escape) returns to the list
+ * with the section still selected, and only from the list leaves the app.
+ */
 export function BookletContents({ selected, onSelect, onBack }: BookletContentsProps) {
-  const pages = useResume()?.numPages ?? 0
+  const [open, setOpen] = useState<number | null>(null)
+  return open !== null
+    ? <SectionDetail index={open} onClose={() => setOpen(null)} />
+    : <ContentsList selected={selected} onSelect={onSelect} onBack={onBack} onOpen={setOpen} />
+}
+
+// Its own component so the list remounts on return and arrival focus lands on the selected section.
+function ContentsList({ selected, onSelect, onBack, onOpen }: BookletContentsProps & { onOpen: (index: number) => void }) {
   const list = useRef<HTMLUListElement>(null)
-  // With one page there is no list: the arrow keys are left to scroll the preview.
-  const { itemProps } = useListNav({ container: list, count: pages > 1 ? pages : 0, selected, onSelect })
+  // The sections, then View resume.
+  const { itemProps } = useListNav({ container: list, count: resume.length + 1, selected, onSelect })
 
   return (
     <AppLower
       onBack={onBack}
-      actions={[
-        { label: 'Read', name: 'Read resume (PDF, new tab)', href: PDF, external: true, primary: true },
-        { label: 'Download', name: 'Download resume (PDF)', href: PDF, download: true, external: false },
-      ]}
+      actions={[{ label: 'Download', name: 'Download resume (PDF)', href: PDF, download: true, external: false }]}
     >
-      {pages > 1 && (
-        <ul className="dsi-cards dsi-pages" ref={list} aria-label="Pages">
-          {Array.from({ length: pages }, (_, i) => (
-            <li key={i}>
-              <button
-                type="button"
-                className="dsi-card"
-                onClick={() => onSelect(i)}
-                {...itemProps(i)}
-              >
-                <span className="dsi-card-text">
-                  <b>Page {i + 1}</b>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <ol className="dsi-contents" aria-label="Contents">
-        {CONTENTS.map((c, i) => (
-          <li key={c}>
-            <span>{c}</span>
-            <span aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+      <ul className="dsi-cards" ref={list} aria-label="Contents">
+        {resume.map((s, i) => (
+          <li key={s.name}>
+            <button type="button" className="dsi-card" onClick={() => onOpen(i)} {...itemProps(i)}>
+              <span className="dsi-card-text">
+                <b>{s.name}</b>
+              </span>
+            </button>
           </li>
         ))}
-      </ol>
+        <li>
+          <a
+            className="dsi-card"
+            href={PDF}
+            target="_blank"
+            rel="noopener noreferrer"
+            {...itemProps(resume.length)}
+          >
+            <span className="dsi-card-text">
+              <b>View resume</b>
+            </span>
+          </a>
+        </li>
+      </ul>
     </AppLower>
   )
 }

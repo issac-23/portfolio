@@ -1,5 +1,5 @@
 import { RESUME_PDF } from '@/data/links'
-import { availability, profile } from '@/data/profile'
+import { profile } from '@/data/profile'
 import { Person } from './apps'
 import { AppLower } from './screen'
 
@@ -17,7 +17,6 @@ export function ProfileCard() {
           <span className="dsi-sub">{profile.headline}</span>
         </div>
       </div>
-      <p className="dsi-avail">{availability}</p>
       {profile.bio.map(p => <p key={p}>{p}</p>)}
     </div>
   )
