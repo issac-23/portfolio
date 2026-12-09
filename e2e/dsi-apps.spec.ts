@@ -1,5 +1,4 @@
 import type { Page, Route } from '@playwright/test'
-import { availability } from '../data/profile'
 import { expect, test } from './fixtures'
 import { APPS, effectsEmpty, expectSettledOn, openApp, openMenu } from './helpers/dsi'
 import { mockSpotify, spotifyDown, track } from './helpers/spotify'
@@ -32,11 +31,6 @@ test('Profile lists the stats and links the resume', async ({ page }) => {
   await expect(stats.locator('dt')).toHaveText(['Studying', 'School', 'Year', 'Based'])
   await expect(stats).toContainText('Northeastern University')
   await expect(page.getByRole('link', { name: 'Resume (PDF, new tab)' })).toHaveAttribute('href', '/resume.pdf')
-})
-
-test('Profile says I am looking for a co-op, where the rail cannot hide it', async ({ page }) => {
-  await openApp(page, 'Profile')
-  await expect(page.locator('.dsi-detail').getByText(availability)).toBeVisible()
 })
 
 test('Camera moves through the album in two dimensions and the top screen follows', async ({ page }) => {
@@ -237,34 +231,25 @@ test('Contact offers email, LinkedIn and GitHub as channels', async ({ page }) =
   await expect(links.nth(1)).toBeFocused()
 })
 
-test('Resume reads or downloads the booklet', async ({ page }) => {
+test('Resume opens its sections, goes back, and views or downloads the PDF', async ({ page }) => {
   await openApp(page, 'Resume')
-  await expect(page.getByRole('list', { name: 'Contents' }).getByRole('listitem')).toHaveCount(4)
-  await expect(page.getByRole('link', { name: 'Read resume (PDF, new tab)' })).toHaveAttribute('href', '/resume.pdf')
+  const contents = page.getByRole('list', { name: 'Contents' })
+  await expect(contents.getByRole('listitem')).toHaveCount(5)
+  await expect(contents.getByRole('button')).toHaveText(['Education', 'Experience', 'Projects', 'Skills'])
+
+  await contents.getByRole('button', { name: 'Experience' }).click()
+  const entries = page.getByRole('list', { name: 'Experience' })
+  await expect(entries).toContainText('L.E.K. Consulting')
+  await expect(entries).toContainText('Forge Team')
+  await page.getByRole('button', { name: 'Back' }).click()
+
+  await expect(contents).toBeVisible()
+  await expect(contents.getByRole('button', { name: 'Experience' })).toBeFocused()
+  const view = contents.getByRole('link', { name: 'View resume' })
+  await expect(view).toHaveAttribute('href', '/resume.pdf')
+  await expect(view).toHaveAttribute('target', '_blank')
+  await expect(page.getByRole('link', { name: 'Read resume (PDF, new tab)' })).toHaveCount(0)
   const dl = page.getByRole('link', { name: 'Download resume (PDF)' })
   await expect(dl).toHaveAttribute('href', '/resume.pdf')
   await expect(dl).toHaveAttribute('download', '')
-})
-
-test('a page list that arrives late leaves focus where the user moved it @desktop-only', async ({ page }) => {
-  // A two-page booklet (pdf.js rebuilds the missing xref), held until the user has moved on.
-  const twoPages =
-    '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>endobj\n' +
-    '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\n4 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\n' +
-    'trailer<</Root 1 0 R>>\n%%EOF\n'
-  let release = () => {}
-  const held = new Promise<void>(r => (release = r))
-  await page.route('**/resume.pdf', async r => {
-    await held
-    return r.fulfill({ contentType: 'application/pdf', body: twoPages })
-  })
-  await openApp(page, 'Resume')
-  const dl = page.getByRole('link', { name: 'Download resume (PDF)' })
-  await dl.focus()
-  await page.keyboard.press('Shift+Tab')
-  await page.keyboard.press('Tab')
-  await expect(dl).toBeFocused()
-  release()
-  await expect(page.getByRole('list', { name: 'Pages' }).getByRole('button')).toHaveCount(2)
-  await expect(dl).toBeFocused()
 })

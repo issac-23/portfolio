@@ -2,7 +2,7 @@ import Image from 'next/image'
 import { Fragment, type ReactElement } from 'react'
 import { PHOTO_THUMB_SIZES, galleryPhotos, photoLabel } from '@/data/gallery'
 import { mediaItems, mediaTypeLabels } from '@/data/media'
-import { availability, channels, profile } from '@/data/profile'
+import { channels, profile } from '@/data/profile'
 import { RESUME_PDF, externalProps, newTabProps } from '@/data/links'
 import { NO_LIVE_LINK, projects, statusLabels } from '@/data/projects'
 import PlainListening from './PlainListening'
@@ -115,7 +115,6 @@ export default function PlainView() {
       <header className="dsi-plain-head">
         <h1>{profile.name}</h1>
         <p>{profile.headline}</p>
-        <p className="dsi-plain-avail">{availability}</p>
         <nav aria-label="Quick links">
           <a href={RESUME_PDF} {...newTabProps}>Resume (PDF)</a>
           {channels.map(c => (

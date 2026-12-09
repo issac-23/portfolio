@@ -1,5 +1,4 @@
 import { SITE_URL } from '../app/site'
-import { availability } from '../data/profile'
 import { expect, test } from './fixtures'
 import { expectSettledOn, openApp, openMenu } from './helpers/dsi'
 
@@ -91,13 +90,6 @@ test('the Spotify token setup routes are gone @desktop-only', async ({ request }
   // anyone who asked. Neither it nor its /callback page should come back.
   expect((await request.post('/api/spotify/exchange', { data: { code: 'x' } })).status()).toBe(404)
   expect((await request.get('/callback?code=x')).status()).toBe(404)
-})
-
-test('search results and link previews carry the co-op line', async ({ page }) => {
-  await page.goto('/')
-  for (const sel of ['meta[name="description"]', 'meta[property="og:description"]', 'meta[name="twitter:description"]']) {
-    await expect(page.locator(sel), sel).toHaveAttribute('content', new RegExp(availability.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
-  }
 })
 
 test('the home page is indexed and canonical @desktop-only', async ({ page }) => {
