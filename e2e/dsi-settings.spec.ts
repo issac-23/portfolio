@@ -17,12 +17,14 @@ const stored = (page: Page, key: string) => page.evaluate(k => localStorage.getI
 const LIGHT_BLUE = '#58c8e9'
 const MATTE_BLACK = '#2f3337'
 
-test('the home page Settings has three rows and no Credits @desktop-only', async ({ page }) => {
+test('the 2D Settings ends in a Credits row that shows the fan-made line @desktop-only', async ({ page }) => {
   await mockSpotifyQuiet(page)
   await openApp(page, 'System Settings')
   const list = page.getByRole('list', { name: 'Settings' })
-  await expect(list.locator('[data-idx]')).toHaveCount(3)
-  await expect(list.getByText('Credits')).toHaveCount(0)
+  await expect(list.locator('[data-idx]')).toHaveCount(4)
+  // No model to credit in 2D, so the row opens nothing; selecting it shows the credits up top.
+  await list.getByRole('button', { name: 'Credits' }).click()
+  await expect(page.locator('.dsi-detail')).toContainText('Fan-made tribute. Not affiliated with or endorsed by Nintendo.')
 })
 
 test('Theme cycles Auto, Light Blue, Matte Black and back, and sticks across visits @desktop-only', async ({ page }) => {

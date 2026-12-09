@@ -3,7 +3,6 @@ import Device from '@/components/dsi/Device'
 import HomeConsole from '@/components/dsi/HomeConsole'
 import Stage from '@/components/dsi/Stage'
 import ViewLink from '@/components/dsi/ViewLink'
-import { FAN_MADE } from '@/components/dsi/disclaimer'
 
 // Static: ?view=plain is rewritten to ./plain before this page is reached.
 export default function DsiPage() {
@@ -23,8 +22,6 @@ export default function DsiPage() {
       </nav>
     </>
   )
-  const disclaimer = <p className="dsi-disclaimer">{FAN_MADE}</p>
-
   // The 3D DSi; the 2D one where the browser can't draw it.
   return (
     <HomeConsole
@@ -33,10 +30,8 @@ export default function DsiPage() {
           <Stage />
           {lead}
           <Device />
-          {disclaimer}
         </main>
       }
-      footer={disclaimer}
     >
       {lead}
     </HomeConsole>

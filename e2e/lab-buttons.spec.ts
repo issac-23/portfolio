@@ -225,7 +225,7 @@ test('after the lab remounts (client navigation away and back), every target sti
   for (const o of await offsets()) expect(o.off, o.hit).toBeLessThan(0.001)
 })
 
-test('System Settings ends in a Credits row with the model attribution on the upper screen, and the page has no bottom credit line', async ({ page }) => {
+test('System Settings ends in a Credits row with the model attribution on the upper screen, and the page has no bottom credit or fan-made line', async ({ page }) => {
   await openLab(page)
   await powerOn(page)
   const target = APPS.indexOf('System Settings')
@@ -243,6 +243,7 @@ test('System Settings ends in a Credits row with the model attribution on the up
   await expect(credits).toHaveAttribute('aria-current', 'true', { timeout: 15_000 })
 
   const info = page.locator('.dsi-detail')
+  await expect(info).toContainText('Fan-made tribute. Not affiliated with or endorsed by Nintendo.')
   await expect(info).toContainText('This work is based on "DSi"')
   await expect(info).toContainText('by Cleanman00')
   await expect(info.getByRole('link', { name: /sketchfab\.com\/3d-models\/dsi-/ })).toHaveAttribute('href', /dsi-2d03bc1178a54658872030e22ac77c35$/)
@@ -250,6 +251,7 @@ test('System Settings ends in a Credits row with the model attribution on the up
 
   // The credit now lives only in the console: nothing else on the page carries it.
   await expect(page.locator('main > p', { hasText: 'This work is based on' })).toHaveCount(0)
+  await expect(page.locator('.dsi-disclaimer')).toHaveCount(0)
 })
 
 test('Reduce motion switched on in the lab System Settings stops the clouds drifting at once, and off lets them go again', async ({ page }) => {
@@ -284,4 +286,28 @@ test('Reduce motion switched on in the lab System Settings stops the clouds drif
   const resumed = await clouds()
   await page.waitForTimeout(1500)
   expect(await clouds(), 'the clouds drift again').not.toEqual(resumed)
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 412, height: 915 } })
+
+  test('the name sits in the second row, clear of the controls, with the button hint at the bottom', async ({ page }) => {
+    await openLab(page)
+    await powerOn(page)
+    const chip = page.getByRole('heading', { level: 1 })
+    const hint = page.getByTestId('button-hint')
+    await expect(hint).toBeVisible({ timeout: 15_000 })
+    const [c, h, s, k] = await Promise.all([
+      chip.boundingBox(),
+      hint.boundingBox(),
+      page.getByRole('navigation', { name: 'Shortcuts' }).boundingBox(),
+      page.getByRole('group', { name: 'Case colour' }).boundingBox(),
+    ])
+    expect(c!.y, 'near the top').toBeLessThan(100)
+    for (const [name, o] of [['shortcuts', s], ['case colours', k]] as const) {
+      const apart = c!.y >= o!.y + o!.height || o!.y >= c!.y + c!.height || c!.x >= o!.x + o!.width || o!.x >= c!.x + c!.width
+      expect(apart, `the name overlaps the ${name}`).toBe(true)
+    }
+    expect(h!.y + h!.height, 'hint at the bottom edge').toBeGreaterThan(915 - 60)
+  })
 })

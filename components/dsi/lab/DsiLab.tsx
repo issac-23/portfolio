@@ -57,9 +57,9 @@ export function LabFrame({ night = true, children }: { night?: boolean; children
 /**
  * The 3D DSi. Mounted only in a browser that can draw it (see HomeConsole), so
  * it can read the address on its first render. `children` goes first in the
- * page, ahead of the controls; `footer` last.
+ * page, ahead of the controls.
  */
-export default function DsiLab({ children, footer }: { children?: ReactNode; footer?: ReactNode }) {
+export default function DsiLab({ children }: { children?: ReactNode }) {
   // The lab's own console. The scene draws it; the page presses POWER and plays its sounds.
   const c = useConsole(appFromHash(location.hash) ? INITIAL : OFF_AT_START)
   const lit = useConsoleValue(c, s => s.phase !== 'off')
@@ -280,7 +280,7 @@ export default function DsiLab({ children, footer }: { children?: ReactNode; foo
         <p
           data-testid="button-hint"
           aria-hidden="true"
-          className="pointer-events-none absolute right-3 top-12 z-40 rounded-2xl bg-[#0e4155]/85 px-3 py-1.5 text-right text-xs leading-snug text-white"
+          className="dsi-lab-hint pointer-events-none absolute right-3 top-12 z-40 rounded-2xl bg-[#0e4155]/85 px-3 py-1.5 text-right text-xs leading-snug text-white"
         >
           <span className="block">✚ move · A open · B back</span>
           <span className="hidden [@media(hover:hover)]:block">Keys: arrows move · Enter open · Esc back</span>
@@ -330,7 +330,6 @@ export default function DsiLab({ children, footer }: { children?: ReactNode; foo
           {muted ? 'Music off' : 'Music on'}
         </button>
       </div>
-      {footer}
     </LabFrame>
   )
 }

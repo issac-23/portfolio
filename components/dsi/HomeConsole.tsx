@@ -36,8 +36,6 @@ type HomeConsoleProps = {
   fallback: ReactNode
   /** Leads the 3D page, ahead of its controls. */
   children: ReactNode
-  /** Ends the 3D page. */
-  footer: ReactNode
 }
 
 /**
@@ -45,7 +43,7 @@ type HomeConsoleProps = {
  * phones included, and the 2D one otherwise. Less motion is not a reason to
  * fall back; the 3D DSi starts open for it.
  */
-export default function HomeConsole({ fallback, children, footer }: HomeConsoleProps) {
+export default function HomeConsole({ fallback, children }: HomeConsoleProps) {
   // Unknown until the browser has been asked, so the server sends the 3D page's loading screen.
   const [webgl, setWebgl] = useState<boolean | null>(null)
   useEffect(() => setWebgl(hasWebGL2()), [])
@@ -53,12 +51,11 @@ export default function HomeConsole({ fallback, children, footer }: HomeConsoleP
   return (
     <SceneBoundary fallback={fallback}>
       {webgl ? (
-        <DsiLab footer={footer}>{children}</DsiLab>
+        <DsiLab>{children}</DsiLab>
       ) : (
         <LabFrame>
           {children}
           <LoadingScreen value={0} done={false} />
-          {footer}
         </LabFrame>
       )}
     </SceneBoundary>
