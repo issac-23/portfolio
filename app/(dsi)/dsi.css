@@ -170,7 +170,7 @@
 .dsi-stage {
   min-height: 100svh;
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto 1fr;
   /* Enough that the R shoulder, which stands 7px proud of the lid, clears
      the Plain view pill above it. */
   row-gap: 12px;
