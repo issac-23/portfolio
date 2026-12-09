@@ -155,6 +155,9 @@ for (const size of sizes) {
     expect(mid).toBeLessThan(0.95 - 0.01)
     await snap('mid-spin')
 
+    // The resting angle, without playing the whole intro: on slow software GL that ran past the wait (#217), and
+    // 'the intro ends open' already watches it play out. Reduced motion starts the DSi open, at rest.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/')
     await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
     expect(await elevation(page)).toBeCloseTo(0.95, 3)
