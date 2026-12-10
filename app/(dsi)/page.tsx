@@ -16,7 +16,7 @@ export default function DsiPage() {
           device in the tab order, so nobody has to learn the DSi to get them. */}
       <nav className="dsi-shortcuts" aria-label="Shortcuts">
         <a href={RESUME_PDF} {...newTabProps}>
-          Résumé
+          Resume
         </a>
         <ViewLink to="plain">Plain view</ViewLink>
       </nav>

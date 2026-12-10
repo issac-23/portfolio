@@ -91,7 +91,7 @@ test('power turns the screens off and back on', async ({ page }) => {
 
 test('the power button comes after the rail in the Tab order @desktop-only', async ({ page }) => {
   await openMenu(page)
-  // Skip link, Résumé, Plain view, then the selected app.
+  // Skip link, Resume, Plain view, then the selected app.
   for (let i = 0; i < 4; i++) await page.keyboard.press('Tab')
   expect((await railState(page)).focus).toBe('Profile')
 

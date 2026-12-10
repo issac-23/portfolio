@@ -50,7 +50,7 @@ test('Tab lands on the selected app, and a second Tab leaves the rail', async ({
   await page.keyboard.press('Tab') // skip link comes first, correctly
   await expect(page.locator(':focus')).toHaveText('Skip to content')
   await page.keyboard.press('Tab') // then the shortcuts: resume, plain view
-  await expect(page.locator(':focus')).toHaveText('Résumé')
+  await expect(page.locator(':focus')).toHaveText('Resume')
   await page.keyboard.press('Tab')
   await expect(page.locator(':focus')).toHaveText('Plain view')
   await page.keyboard.press('Tab')
