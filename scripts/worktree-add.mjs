@@ -17,12 +17,22 @@ const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['
 const main = path.dirname(path.resolve(git('rev-parse', '--git-common-dir')))
 const dest = path.join(path.dirname(main), `${path.basename(main)}-worktrees`, name)
 
-const modules = path.join(git('rev-parse', '--show-toplevel'), 'node_modules')
+const top = git('rev-parse', '--show-toplevel')
+const modules = path.join(top, 'node_modules')
 if (!fs.existsSync(modules)) {
   console.error(`No node_modules at ${modules}; install there first.`)
   process.exit(1)
 }
 const target = fs.realpathSync(modules)
+// A partial install links fine but breaks the new worktree's first build.
+const pkg = JSON.parse(fs.readFileSync(path.join(top, 'package.json'), 'utf8'))
+const missing = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).filter(
+  (dep) => !fs.existsSync(path.join(target, dep, 'package.json')),
+)
+if (missing.length) {
+  console.error(`The install at ${target} is missing ${missing.join(', ')}; run npm ci there, or run this from a checkout with a full install.`)
+  process.exit(1)
+}
 
 git('fetch', 'origin', base)
 git('worktree', 'add', '-b', name, dest, `origin/${base}`)
