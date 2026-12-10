@@ -1492,10 +1492,13 @@ a.dsi-card:focus-visible { outline: 2px solid var(--dsi-start); outline-offset: 
 }
 .dsi-preview canvas { display: block; width: 100%; height: 100%; }
 .dsi-preview:focus-visible { outline: 2px solid var(--dsi-start); outline-offset: -2px; }
-/* A resume entry: its lines and bullets wrap, unlike a card's one-line label. */
-.dsi-entry .dsi-card-text span,
-.dsi-entry .dsi-card-text li { white-space: normal; }
-.dsi-entry ul { margin: 3px 0 0; padding-left: 14px; font-size: 0.64rem; }
+/* The upper screen's entry: sized for reading on a phone, and the same at every width. */
+.dsi-resume-info h2 { font-size: 1.15rem; }
+.dsi-resume-info p,
+.dsi-resume-info ul { margin: 0; font-size: 0.85rem; line-height: 1.35; }
+.dsi-resume-info ul { padding-left: 16px; }
+.dsi-resume-info li + li { margin-top: 3px; }
+.dsi-resume-info .dsi-sub { font-size: 0.72rem; }
 @media (max-width: 620px) {
   .dsi-booklet { margin: 6px; }
   .dsi-booklet h2 { font-size: 0.95rem; }
