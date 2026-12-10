@@ -111,6 +111,8 @@ test.describe('resume preview', () => {
 
   test('the top screen draws the page, and the preview opens the PDF in a new tab', async ({ page }) => {
     await openApp(page, 'Resume')
+    // The top screen shows the highlighted entry; the page itself comes up with View resume highlighted.
+    await page.getByRole('list', { name: 'Resume' }).getByRole('link', { name: 'View resume' }).focus()
     const link = page.getByRole('link', { name: 'Open resume (PDF, new tab)' })
     await expect(link).toHaveAttribute('href', '/resume.pdf')
     await expect(link).toHaveAttribute('target', '_blank')
