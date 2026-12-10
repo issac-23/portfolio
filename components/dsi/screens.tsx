@@ -6,7 +6,7 @@ import { cameraApp } from './CameraApp'
 import { ChatRoom, Channels } from './ChatApp'
 import { ProfileCard, ProfileStats } from './ProfileApp'
 import { projectsApp } from './ProjectsApp'
-import { BookletContents, BookletCover } from './ResumeApp'
+import { BookletContents, ResumeEntryInfo } from './ResumeApp'
 import { AppTop } from './screen'
 import { SettingInfo, SettingsList } from './SettingsApp'
 import { shelfApp } from './ShelfApp'
@@ -63,9 +63,9 @@ export const SCREENS: Record<AppId, Screen> = {
     bottom: c => <Channels selected={c.sel} onSelect={c.setSel} onBack={c.back} />,
   },
   resume: {
-    top: () => (
+    top: c => (
       <AppTop>
-        <BookletCover />
+        <ResumeEntryInfo index={c.sel} />
       </AppTop>
     ),
     bottom: c => <BookletContents selected={c.sel} onSelect={c.setSel} onBack={c.back} />,

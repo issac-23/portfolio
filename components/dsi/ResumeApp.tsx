@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { profile } from '@/data/profile'
-import { resume, type ResumeEntry } from '@/data/resume'
+import { resume } from '@/data/resume'
 import { AppLower, useListNav } from './screen'
 import { RESUME_PDF as PDF } from '@/data/links'
 import { loadResume } from './resumePdf'
@@ -129,70 +129,54 @@ interface BookletContentsProps {
   onBack: () => void
 }
 
-function Entry({ e }: { e: ResumeEntry }) {
-  const meta = [e.org, e.dates].filter(Boolean).join(' · ')
-  return (
-    <li>
-      <div className="dsi-card dsi-card-static dsi-entry">
-        <div className="dsi-card-text">
-          <b>{e.title}</b>
-          {meta && <span>{meta}</span>}
-          {e.note && <span>{e.note}</span>}
-          {e.links && <span>{e.links}</span>}
-          {e.tech && <span>{e.tech}</span>}
-          {e.bullets && (
-            <ul>
-              {e.bullets.map(b => <li key={b}>{b}</li>)}
-            </ul>
-          )}
-        </div>
-      </div>
-    </li>
-  )
-}
-
-/** One section's entries. Its own AppLower, so focus lands on Back as it opens. */
-function SectionDetail({ index, onClose }: { index: number; onClose: () => void }) {
-  const section = resume[index]
-  return (
-    <AppLower onBack={onClose}>
-      <h3 className="dsi-list-head">{section.name}</h3>
-      <ul className="dsi-cards" aria-label={section.name}>
-        {section.entries.map(e => <Entry key={e.title} e={e} />)}
-      </ul>
-    </AppLower>
-  )
-}
+// Every entry in order, tagged with its section; the list's last item, View resume, comes after.
+const FLAT = resume.flatMap(s => s.entries.map(e => ({ section: s.name, e })))
 
 /**
- * Lower screen: the four sections as a list, then View resume. Opening a
- * section swaps in its entries; Back (or B, or Escape) returns to the list
- * with the section still selected, and only from the list leaves the app.
+ * Upper screen: the highlighted entry in full, or the resume itself while
+ * View resume is highlighted.
  */
-export function BookletContents({ selected, onSelect, onBack }: BookletContentsProps) {
-  const [open, setOpen] = useState<number | null>(null)
-  return open !== null
-    ? <SectionDetail index={open} onClose={() => setOpen(null)} />
-    : <ContentsList selected={selected} onSelect={onSelect} onBack={onBack} onOpen={setOpen} />
+export function ResumeEntryInfo({ index }: { index: number }) {
+  const row = FLAT[index]
+  if (!row) return <BookletCover />
+  const { e } = row
+  const meta = [e.org, e.dates].filter(Boolean).join(' · ')
+  return (
+    // Focusable so the keyboard can scroll it when a long entry overruns a small screen.
+    <div className="dsi-detail dsi-resume-info" role="region" aria-label="Resume entry" tabIndex={0}>
+      <span className="dsi-sub">{row.section}</span>
+      <h2>{e.title}</h2>
+      {meta && <p>{meta}</p>}
+      {e.note && <p>{e.note}</p>}
+      {e.links && <p>{e.links}</p>}
+      {e.tech && <p>{e.tech}</p>}
+      {e.bullets && (
+        <ul>
+          {e.bullets.map(b => <li key={b}>{b}</li>)}
+        </ul>
+      )}
+    </div>
+  )
 }
 
-// Its own component so the list remounts on return and arrival focus lands on the selected section.
-function ContentsList({ selected, onSelect, onBack, onOpen }: BookletContentsProps & { onOpen: (index: number) => void }) {
+/** Lower screen: every entry under its section's name, then View resume. */
+export function BookletContents({ selected, onSelect, onBack }: BookletContentsProps) {
   const list = useRef<HTMLUListElement>(null)
-  // The sections, then View resume.
-  const { itemProps } = useListNav({ container: list, count: resume.length + 1, selected, onSelect })
+  const { itemProps } = useListNav({ container: list, count: FLAT.length + 1, selected, onSelect })
 
   return (
     <AppLower
       onBack={onBack}
       actions={[{ label: 'Download', name: 'Download resume (PDF)', href: PDF, download: true, external: false }]}
     >
-      <ul className="dsi-cards" ref={list} aria-label="Contents">
-        {resume.map((s, i) => (
-          <li key={s.name}>
-            <button type="button" className="dsi-card" onClick={() => onOpen(i)} {...itemProps(i)}>
+      <ul className="dsi-cards" ref={list} aria-label="Resume">
+        {FLAT.map(({ section, e }, i) => (
+          <li key={`${section}|${e.title}`}>
+            {(i === 0 || FLAT[i - 1].section !== section) && <h3 className="dsi-list-head">{section}</h3>}
+            <button type="button" className="dsi-card" {...itemProps(i)}>
               <span className="dsi-card-text">
-                <b>{s.name}</b>
+                <b>{e.title}</b>
+                {e.dates && <span>{e.dates}</span>}
               </span>
             </button>
           </li>
@@ -203,7 +187,7 @@ function ContentsList({ selected, onSelect, onBack, onOpen }: BookletContentsPro
             href={PDF}
             target="_blank"
             rel="noopener noreferrer"
-            {...itemProps(resume.length)}
+            {...itemProps(FLAT.length)}
           >
             <span className="dsi-card-text">
               <b>View resume</b>

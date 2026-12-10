@@ -231,21 +231,39 @@ test('Contact offers email, LinkedIn and GitHub as channels', async ({ page }) =
   await expect(links.nth(1)).toBeFocused()
 })
 
-test('Resume opens its sections, goes back, and views or downloads the PDF', async ({ page }) => {
+test('Resume shows the highlighted entry on the upper screen, and views or downloads the PDF', async ({ page }) => {
   await openApp(page, 'Resume')
-  const contents = page.getByRole('list', { name: 'Contents' })
-  await expect(contents.getByRole('listitem')).toHaveCount(5)
-  await expect(contents.getByRole('button')).toHaveText(['Education', 'Experience', 'Projects', 'Skills'])
+  const list = page.getByRole('list', { name: 'Resume' })
+  const top = page.locator('.dsi-app-top')
+  // 14 entries, then View resume.
+  await expect(list.getByRole('button')).toHaveCount(14)
+  await expect(list.getByRole('heading')).toHaveText(['Education', 'Experience', 'Projects', 'Skills'])
 
-  await contents.getByRole('button', { name: 'Experience' }).click()
-  const entries = page.getByRole('list', { name: 'Experience' })
-  await expect(entries).toContainText('L.E.K. Consulting')
-  await expect(entries).toContainText('Forge Team')
-  await page.getByRole('button', { name: 'Back' }).click()
+  await expect(top).toContainText('Northeastern University')
+  await page.keyboard.press('ArrowDown')
+  await expect(top).toContainText('L.E.K. Consulting')
+  await expect(top).toContainText('Experience')
+  await page.keyboard.press('ArrowDown')
+  await expect(top).toContainText('Forge Team')
+  await page.keyboard.press('ArrowUp')
+  await expect(top).toContainText('L.E.K. Consulting')
 
-  await expect(contents).toBeVisible()
-  await expect(contents.getByRole('button', { name: 'Experience' })).toBeFocused()
-  const view = contents.getByRole('link', { name: 'View resume' })
+  await list.getByRole('button', { name: 'Enterprise Systems Co-op' }).click()
+  await expect(top).toContainText('L.E.K. Consulting')
+
+  // The longest entry fits the desktop screen without scrolling (a phone-sized one scrolls its body), in text a phone can read.
+  await list.getByRole('button', { name: 'DCF Valuation Model' }).click()
+  await expect(top).toContainText('reverse DCF')
+  const m = await top.evaluate(el => ({
+    over: el.scrollHeight - el.clientHeight,
+    font: parseFloat(getComputedStyle(el.querySelector('li')!).fontSize),
+  }))
+  if (test.info().project.name === 'desktop') expect(m.over).toBeLessThanOrEqual(0)
+  expect(m.font).toBeGreaterThanOrEqual(13)
+
+  const view = list.getByRole('link', { name: 'View resume' })
+  await view.focus()
+  await expect(top.getByRole('link', { name: 'Open resume (PDF, new tab)' })).toHaveAttribute('href', '/resume.pdf')
   await expect(view).toHaveAttribute('href', '/resume.pdf')
   await expect(view).toHaveAttribute('target', '_blank')
   await expect(page.getByRole('link', { name: 'Read resume (PDF, new tab)' })).toHaveCount(0)
