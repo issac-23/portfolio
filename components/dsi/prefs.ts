@@ -14,6 +14,7 @@ import { MOTION_KEY } from './console'
 
 export type ThemeChoice = 'auto' | 'light' | 'dark'
 export type MotionChoice = 'auto' | 'reduce'
+export type SfxChoice = 'on' | 'off'
 
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach(l => l())
@@ -69,6 +70,15 @@ export function setMotion(choice: MotionChoice) {
   emit()
 }
 
+export function getSfx(): SfxChoice {
+  return read('dsi-sfx') === 'off' ? 'off' : 'on'
+}
+
+export function setSfx(choice: SfxChoice) {
+  write('dsi-sfx', choice === 'off' ? 'off' : null)
+  emit()
+}
+
 const REDUCED = '(prefers-reduced-motion: reduce)'
 
 /** True when either the DSi's setting or the system asks for less motion. Rule c in console.ts, and the lab's. */
@@ -93,6 +103,10 @@ export function useTheme() {
 
 export function useMotion() {
   return useSyncExternalStore(subscribe, getMotion, () => 'auto' as MotionChoice)
+}
+
+export function useSfx() {
+  return useSyncExternalStore(subscribe, getSfx, () => 'on' as SfxChoice)
 }
 
 /** lessMotion, kept live: re-renders when the setting or the system preference changes mid-visit. */
