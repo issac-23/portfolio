@@ -15,6 +15,7 @@ import { MOTION_KEY } from './console'
 export type ThemeChoice = 'auto' | 'light' | 'dark'
 export type MotionChoice = 'auto' | 'reduce'
 export type SfxChoice = 'on' | 'off'
+const SFX_KEY = 'dsi-sfx'
 
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach(l => l())
@@ -71,11 +72,11 @@ export function setMotion(choice: MotionChoice) {
 }
 
 export function getSfx(): SfxChoice {
-  return read('dsi-sfx') === 'off' ? 'off' : 'on'
+  return read(SFX_KEY) === 'off' ? 'off' : 'on'
 }
 
 export function setSfx(choice: SfxChoice) {
-  write('dsi-sfx', choice === 'off' ? 'off' : null)
+  write(SFX_KEY, choice === 'off' ? 'off' : null)
   emit()
 }
 
