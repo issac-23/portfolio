@@ -7,6 +7,7 @@ import { appFromHash } from '@/components/dsi/deepLink'
 import { createChiptune, type Chiptune } from '@/components/dsi/lab/chiptune'
 import { cuesFor, pressCue } from '@/components/dsi/lab/cues'
 import { createSfx, type Cue } from '@/components/dsi/lab/sfx'
+import { getSfx } from '@/components/dsi/prefs'
 import { useConsole, useConsoleValue } from '@/components/dsi/useConsole'
 import { CASES, CASE_STORE, type CaseKey } from './caseColors'
 import { clearLabHooks, labHooks } from './labHooks'
@@ -111,7 +112,7 @@ export default function DsiLab({ children }: { children?: ReactNode }) {
   const music = useRef<Chiptune | null>(null)
   const sfx = useRef<ReturnType<typeof createSfx> | null>(null)
   if (!sfx.current) sfx.current = createSfx(() => music.current?.context() ?? null)
-  const cue = useCallback((name: Cue) => void sfx.current?.play(name), [])
+  const cue = useCallback((name: Cue) => void (getSfx() === 'on' && sfx.current?.play(name)), [])
 
   // The saved choice is read after hydration, so the first render matches the server's.
   useEffect(() => {

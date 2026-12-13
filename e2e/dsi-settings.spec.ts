@@ -21,7 +21,7 @@ test('the 2D Settings ends in a Credits row that shows the fan-made line @deskto
   await mockSpotifyQuiet(page)
   await openApp(page, 'System Settings')
   const list = page.getByRole('list', { name: 'Settings' })
-  await expect(list.locator('[data-idx]')).toHaveCount(4)
+  await expect(list.locator('[data-idx]')).toHaveCount(5)
   // No model to credit in 2D, so the row opens nothing; selecting it shows the credits up top.
   await list.getByRole('button', { name: 'Credits' }).click()
   await expect(page.locator('.dsi-detail')).toContainText('Fan-made tribute. Not affiliated with or endorsed by Nintendo.')
@@ -142,6 +142,7 @@ test('Plain view opens from Settings, is remembered, and the DSi is one link awa
   await openApp(page, 'System Settings')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
   await expect(page.getByRole('list', { name: 'Settings' }).getByRole('link', { name: /Plain view/ })).toBeFocused()
   await page.keyboard.press('Enter')
 
@@ -244,4 +245,23 @@ test.describe('a remembered plain view keeps the deep link', () => {
     await page.waitForURL('**/?view=plain')
     expect(new URL(page.url()).hash).toBe('')
   })
+})
+
+test('Sound effects starts on, turns off and back on, and is remembered @desktop-only', async ({ page }) => {
+  await openApp(page, 'System Settings')
+  const sfx = page.getByRole('switch', { name: /^Sound effects/ })
+  await expect(sfx).toHaveAttribute('aria-checked', 'true')
+
+  await sfx.click()
+  await expect(sfx).toHaveAttribute('aria-checked', 'false')
+  expect(await stored(page, 'dsi-sfx')).toBe('off')
+
+  await page.reload()
+  await openApp(page, 'System Settings')
+  await expect(page.getByRole('switch', { name: /^Sound effects/ })).toHaveAttribute('aria-checked', 'false')
+  expect(await stored(page, 'dsi-sfx')).toBe('off')
+
+  await page.getByRole('switch', { name: /^Sound effects/ }).click()
+  await expect(page.getByRole('switch', { name: /^Sound effects/ })).toHaveAttribute('aria-checked', 'true')
+  expect(await stored(page, 'dsi-sfx')).toBeNull()
 })

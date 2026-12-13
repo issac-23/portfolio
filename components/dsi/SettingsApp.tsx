@@ -4,7 +4,7 @@ import { createContext, useContext, useRef } from 'react'
 import { AppLower, useListNav } from './screen'
 import ViewLink from './ViewLink'
 import { FAN_MADE } from './disclaimer'
-import { setMotion, setTheme, useMotion, useTheme, type ThemeChoice } from './prefs'
+import { setMotion, setSfx, setTheme, useMotion, useSfx, useTheme, type ThemeChoice } from './prefs'
 
 const THEME_LABEL: Record<ThemeChoice, string> = { auto: 'Auto', light: 'Light Blue', dark: 'Matte Black' }
 const NEXT_THEME: Record<ThemeChoice, ThemeChoice> = { auto: 'light', light: 'dark', dark: 'auto' }
@@ -17,6 +17,10 @@ const ROWS = [
   {
     title: 'Reduce motion',
     about: 'Turns off the launch zoom, the sliding rail and the photo slideshow, on top of whatever your device already asks for.',
+  },
+  {
+    title: 'Sound effects',
+    about: 'The button and menu sounds on the 3D DSi. Music has its own button and is left alone.',
   },
   {
     title: 'Plain view',
@@ -68,7 +72,7 @@ interface SettingsListProps {
 }
 
 /**
- * Lower screen: the three settings. Each row is a single control, so the
+ * Lower screen: the settings. Each row is a single control, so the
  * arrows move between rows and Enter changes the one you are on.
  */
 export function SettingsList({ selected, onSelect, onBack }: SettingsListProps) {
@@ -77,6 +81,7 @@ export function SettingsList({ selected, onSelect, onBack }: SettingsListProps) 
   const { itemProps } = useListNav({ container: list, count: ROWS.length + 1, selected, onSelect })
   const theme = useTheme()
   const motion = useMotion()
+  const sfx = useSfx()
 
   return (
     <AppLower onBack={onBack}>
@@ -106,7 +111,20 @@ export function SettingsList({ selected, onSelect, onBack }: SettingsListProps) 
           </button>
         </li>
         <li>
-          <ViewLink to="plain" className="dsi-card" {...itemProps(2)}>
+          <button
+            type="button"
+            role="switch"
+            className="dsi-card"
+            aria-checked={sfx === 'on'}
+            onClick={() => setSfx(sfx === 'on' ? 'off' : 'on')}
+            {...itemProps(2)}
+          >
+            <span className="dsi-card-text"><b>Sound effects</b></span>
+            <span className="dsi-switch" aria-hidden="true" />
+          </button>
+        </li>
+        <li>
+          <ViewLink to="plain" className="dsi-card" {...itemProps(3)}>
             <span className="dsi-card-text"><b>Plain view</b></span>
             <span className="dsi-setting-value" aria-hidden="true">Open ▸</span>
           </ViewLink>

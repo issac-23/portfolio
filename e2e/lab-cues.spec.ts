@@ -16,7 +16,7 @@ import type { AppName } from '../components/dsi/apps'
 
 const cues = (page: Page) => page.evaluate(() => window.__dsiLab!.sfxLog!())
 
-async function openLabApp(page: Page, app: AppName) {
+async function openLabApp(page: Page, app: AppName, { silent = false } = {}) {
   await page.goto('/')
   // The scene loads in the browser only; Enter before anything has focus is POWER.
   await expect.poll(() => page.evaluate(() => !!document.querySelector('canvas') && !!window.__dsiLab), { timeout: 30_000 }).toBe(true)
@@ -32,7 +32,7 @@ async function openLabApp(page: Page, app: AppName) {
   await page.keyboard.press('Enter')
   await page.locator('.dsi-app-lower').waitFor()
   // Everything up to here is the menu's own cues; only the list's count from now on.
-  await expect.poll(async () => (await cues(page)).includes('whoosh'), { timeout: 15_000 }).toBe(true)
+  if (!silent) await expect.poll(async () => (await cues(page)).includes('whoosh'), { timeout: 15_000 }).toBe(true)
   await expect(page.locator('.dsi-screen').nth(1).locator('.dsi-app-lower')).toHaveCount(1)
   await expect(page.locator('.dsi-screen').nth(1).locator('[data-idx="0"]')).toBeFocused()
 }
@@ -61,4 +61,14 @@ test('the top screen marking something current does not decide the cue', async (
   expect(await press(page, 'ArrowDown')).toBe('move')
   expect(await press(page, 'ArrowUp')).toBe('move')
   expect(await press(page, 'ArrowUp')).toBe('bump')
+})
+
+test('with Sound effects off, nothing plays', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('dsi-sfx', 'off'))
+  await openLabApp(page, 'Projects', { silent: true })
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
+  await expect(page.locator('.dsi-screen').nth(1).locator('[data-idx="0"]')).toBeFocused()
+  expect(await cues(page)).toEqual([])
 })
