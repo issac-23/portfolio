@@ -235,7 +235,8 @@ test('System Settings ends in a Credits row with the model attribution on the up
   await expect.poll(() => consolePhase(page), { timeout: 30_000 }).toBe('app')
 
   const list = page.getByRole('list', { name: 'Settings' })
-  await expect(list.locator('[data-idx]')).toHaveCount(4, { timeout: 30_000 })
+  await expect(list.locator('[data-idx]')).toHaveCount(5, { timeout: 30_000 })
+  await press(page, 'down')
   await press(page, 'down')
   await press(page, 'down')
   await press(page, 'down')
