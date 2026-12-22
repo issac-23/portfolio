@@ -7,7 +7,9 @@ import { expectSettledOn, openMenu } from './helpers/dsi'
  * game card select. Card titles are the ones in data/projects.ts.
  */
 
-const CARDS = ['DCF Calculator', 'tally', 'Personal site']
+const CARDS = ['DCF Calculator', 'tally', 'Earnings Tracker', 'tend', 'drift', 'Personal site']
+/** The site's own card stays last. */
+const LAST = CARDS.length - 1
 
 const cards = (page: Page) => page.getByRole('list', { name: 'Game cards' }).getByRole('button')
 
@@ -88,20 +90,19 @@ test('up and down move through the cards and the top screen follows @desktop-onl
   await expect(cards(page).nth(1)).toHaveAttribute('aria-current', 'true')
 
   // Stops at the ends rather than wrapping; it is a list, not the rail.
+  for (let i = 1; i < LAST; i++) await page.keyboard.press('ArrowDown')
+  await expect(cards(page).nth(LAST)).toHaveAttribute('aria-current', 'true')
   await page.keyboard.press('ArrowDown')
-  await expect(cards(page).nth(2)).toHaveAttribute('aria-current', 'true')
-  await page.keyboard.press('ArrowDown')
-  await expect(cards(page).nth(2)).toHaveAttribute('aria-current', 'true')
-  await page.keyboard.press('ArrowUp')
-  await page.keyboard.press('ArrowUp')
+  await expect(cards(page).nth(LAST)).toHaveAttribute('aria-current', 'true')
+  for (let i = 0; i < LAST; i++) await page.keyboard.press('ArrowUp')
   await expect(page.getByRole('heading', { level: 2, name: CARDS[0] })).toBeVisible()
 })
 
 test('the site itself is listed, with a link to it @desktop-only', async ({ page }) => {
   await launchProjects(page)
-  await cards(page).nth(2).click()
-  await expect(cards(page).nth(2)).toContainText(CARDS[2])
-  await expect(page.getByRole('link', { name: `Open ${CARDS[2]} (new tab)` })).toHaveAttribute('href', 'https://www.issac-ip.com')
+  await cards(page).nth(LAST).click()
+  await expect(cards(page).nth(LAST)).toContainText(CARDS[LAST])
+  await expect(page.getByRole('link', { name: `Open ${CARDS[LAST]} (new tab)` })).toHaveAttribute('href', 'https://www.issac-ip.com')
 })
 
 test('Open and GitHub point at the selected card, in a new tab @desktop-only', async ({ page }) => {
@@ -124,12 +125,12 @@ test('Open and GitHub point at the selected card, in a new tab @desktop-only', a
     'https://github.com/issac-23/tally',
   )
 
-  await cards(page).nth(2).click()
-  await expect(page.getByRole('link', { name: `Open ${CARDS[2]} (new tab)` })).toHaveAttribute(
+  await cards(page).nth(LAST).click()
+  await expect(page.getByRole('link', { name: `Open ${CARDS[LAST]} (new tab)` })).toHaveAttribute(
     'href',
     'https://www.issac-ip.com',
   )
-  await expect(page.getByRole('link', { name: `${CARDS[2]} on GitHub (new tab)` })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: `${CARDS[LAST]} on GitHub (new tab)` })).toHaveAttribute(
     'href',
     'https://github.com/issac-23/portfolio',
   )
