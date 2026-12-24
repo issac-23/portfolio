@@ -48,8 +48,9 @@ export const projects: Project[] = [
     title: 'Earnings Tracker',
     description: 'Type a ticker and see its last 12 quarters: whether EPS beat or missed analyst estimates, and how the stock moved against the S&P 500 in the days after each report. Lookups are cached at the edge, so repeat tickers do not spend the free API quota.',
     tags: ['Next.js', 'TypeScript', 'Recharts', 'Vitest'],
+    url: 'https://earnings-tracker-issac.vercel.app/',
     github: 'https://github.com/issac-23/earnings-tracker',
-    status: 'wip',
+    status: 'live',
   },
   {
     title: 'tend',
