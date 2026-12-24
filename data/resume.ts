@@ -46,10 +46,12 @@ export const resume: ResumeSection[] = [
       {
         title: 'Member, Forge Team',
         org: 'Sherman Center, Boston, MA',
-        dates: 'Sep 2026 – Present',
+        dates: 'Sep 2026 – Dec 2026',
         bullets: [
-          "Scoped HuskyNav's MVP: wrote the problem statement and ranked the campus navigation app's features",
-          'Building with the team in React Native, Java, Spring Boot, GraphHopper, and PostGIS',
+          'Merged 5 pull requests into the team repo, by building features across the React Native app and its FastAPI backend',
+          'Built bathroom endpoints backed by 17 pytest tests, by writing FastAPI and PostgreSQL/PostGIS routes so students can find campus bathrooms',
+          'Shipped the onboarding screen, guest-login flow and map top filters, by building them in React Native (Expo, TypeScript) so first-time users could get into the app',
+          'Presented HuskyNav to 100+ people at the Forge showcase',
         ],
       },
       {
