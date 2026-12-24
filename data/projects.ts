@@ -45,6 +45,28 @@ export const projects: Project[] = [
     status: 'live',
   },
   {
+    title: 'Earnings Tracker',
+    description: 'Type a ticker and see its last 12 quarters: whether EPS beat or missed analyst estimates, and how the stock moved against the S&P 500 in the days after each report. Lookups are cached at the edge, so repeat tickers do not spend the free API quota.',
+    tags: ['Next.js', 'TypeScript', 'Recharts', 'Vitest'],
+    github: 'https://github.com/issac-23/earnings-tracker',
+    status: 'wip',
+  },
+  {
+    title: 'tend',
+    description: 'Local-first habit tracker you install to your home screen. Works offline, and your data stays on your device.',
+    tags: ['React', 'TypeScript', 'Vite', 'IndexedDB'],
+    url: 'https://tend-iota.vercel.app',
+    github: 'https://github.com/issac-23/tend',
+    status: 'live',
+  },
+  {
+    title: 'drift',
+    description: 'A floating ball on the Windows desktop that holds my to-do list. Hover to peek, pin to keep it open; it fades when idle and lets clicks pass through. Claude can add tasks through a local MCP server, and everything is saved in one file on the laptop.',
+    tags: ['Electron', 'React', 'TypeScript', 'MCP'],
+    github: 'https://github.com/issac-23/drift',
+    status: 'wip',
+  },
+  {
     title: 'Personal site',
     description: 'This site, built as a Nintendo DSi home menu with a plain view. Live Spotify data every 30 seconds, and a production-only font-swap fix that keeps layout shift under 0.01, covered by Playwright.',
     tags: ['Next.js', 'TypeScript', 'Playwright'],
