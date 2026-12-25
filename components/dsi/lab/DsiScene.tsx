@@ -824,6 +824,8 @@ export interface DsiSceneProps {
 // The loading screen's count: this code arriving, then the model and its textures, then the shaders; the first frame is 100.
 const CODE_PCT = 10
 const MODEL_PCT = 60
+// How often the resting scene is drawn for its slow drift (clouds, coins, water). The intro and drags get every frame the screen has.
+const AMBIENT_FPS = 30
 // A lost WebGL context restored within this long (a quick GPU reset) keeps the 3D scene; one gone longer is taken as gone for good.
 const CONTEXT_GRACE_MS = 4000
 const SHADERS_PCT = 95
@@ -860,9 +862,24 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
   // A weak GPU (an older phone at 2x or 3x) that can't keep up: one step down to dpr 1, never back up, so it doesn't flicker.
   const [slow, setSlow] = useState(false)
   const origin = useRef({ x: 0, y: 0 })
-  // With less motion nothing drifts, so the scene is only drawn when something changes it. Whatever changes it outside
-  // React's props (a ref, a material, a uniform) calls invalidate().
-  const rest = useLessMotion()
+  // The scene is only drawn when something asks for it: the drift below, or whatever changes it outside React's props (a ref,
+  // a material, a uniform), which calls invalidate(). With less motion nothing drifts.
+  const less = useLessMotion()
+  useEffect(() => {
+    if (less) return
+    let last = 0
+    let raf = 0
+    const tick = (now: number) => {
+      // A few ms early still counts, so a 60 Hz screen draws every second frame rather than every third.
+      if (now - last >= 1000 / AMBIENT_FPS - 4) {
+        last = now
+        invalidate()
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [less])
   // Decided at load: with less motion the model starts open and skips the intro. See the lab rules in console.ts.
   const still = useMemo(() => lessMotion(), [])
   // Lab-only debug: ?freeze=<ms> pins the opening animation at that moment.
@@ -931,7 +948,7 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
       }}
     >
       <Canvas
-        frameloop={!compiled ? 'never' : rest ? 'demand' : 'always'}
+        frameloop={compiled ? 'demand' : 'never'}
         // Software GL fills every pixel on the CPU, so there it draws fewer of them (a little softer; about a fifth off each frame headless).
         dpr={software ? 0.75 : slow ? 1 : [1, 2]}
         onCreated={({ gl }) => {
@@ -968,8 +985,8 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
         camera={{ position: [0, 2.6, 6.2], fov: 30 }}
         gl={{ alpha: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.05, outputColorSpace: SRGBColorSpace }}
       >
-        {/* Not while drawing on demand: the gaps between frames would read as a slow GPU. */}
-        {!software && !slow && !rest && <PerformanceMonitor onDecline={() => setSlow(true)} />}
+        {/* Below AMBIENT_FPS, so the resting pace is not read as a slow GPU. Not with less motion: the gaps between frames would be. */}
+        {!software && !slow && !less && <PerformanceMonitor bounds={() => [AMBIENT_FPS - 6, Infinity]} onDecline={() => setSlow(true)} />}
         <Level3D night={night} prebuild={prebuild} onBuilt={levelBuilt} />
         {/* Studio lighting. A low key from the left rakes across the plastic so edges and engraving catch it; the rest of the light is in the environment below, as a few hard-edged softboxes whose reflections run along the edges. Almost no flat fill, so the black stays black and keeps its shape. */}
         <hemisphereLight args={['#eaf4ff', '#8fa7b8', 0.08]} />
