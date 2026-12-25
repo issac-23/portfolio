@@ -2,7 +2,7 @@
 
 import { createPortal as domPortal } from 'react-dom'
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
-import { Canvas, createPortal, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
+import { Canvas, createPortal, invalidate, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { ContactShadows, Environment, Html, Lightformer, PerformanceMonitor, useGLTF, useProgress } from '@react-three/drei'
 import {
   ACESFilmicToneMapping,
@@ -34,7 +34,7 @@ import { CreditContext } from '@/components/dsi/SettingsApp'
 import ScreenSurface, { deviceAttrs } from '@/components/dsi/ScreenSurface'
 import type { Button } from '@/components/dsi/input'
 import { useConsoleValue, type Console } from '@/components/dsi/useConsole'
-import { lessMotion } from '@/components/dsi/prefs'
+import { lessMotion, useLessMotion } from '@/components/dsi/prefs'
 import Level3D, { softwareGL } from './Level3D'
 import { CASES, type CaseKey } from './caseColors'
 import { CAMERA_ELEVATION, INTRO_ELEVATION } from './camera'
@@ -500,6 +500,7 @@ function Device({ drag, still, lit, freeze, onPress, onButton, onOpened, registe
     rig.screenMat.color.set(lit ? '#cfe8f6' : '#050607')
     rig.screenMat.emissive.set(lit ? '#9fd0ea' : '#000000')
     rig.screenMat.emissiveIntensity = lit ? 0.55 : 0
+    invalidate()
   }, [rig, lit])
 
   // Frames the open model for the window's shape: as close as it can get with
@@ -572,6 +573,7 @@ function Device({ drag, still, lit, freeze, onPress, onButton, onOpened, registe
     cam.aspect = aspect
     applyCamera()
     cam.updateProjectionMatrix()
+    invalidate()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rig, camera, aspect])
 
@@ -672,6 +674,7 @@ function Device({ drag, still, lit, freeze, onPress, onButton, onOpened, registe
     d.pitch += ((d.active ? d.y : 0) - d.pitch) * k
     const nowMoving = !done || d.active || Math.abs(d.yaw) + Math.abs(d.pitch) > 1e-4
     if (nowMoving !== moving) setMoving(nowMoving)
+    if (nowMoving) invalidate()
     el.rotation.y = pose.current.yaw + d.yaw
     el.rotation.x = d.pitch
     // Shut, the DSi sits where the camera looks; the opening lowers it into its place.
@@ -679,6 +682,9 @@ function Device({ drag, still, lit, freeze, onPress, onButton, onOpened, registe
     el.scale.setScalar(rig.scale * shrink)
     el.position.copy(rig.closedAt).multiplyScalar(shrink).applyEuler(el.rotation).negate().add(aim.current).multiplyScalar(1 - lid)
   })
+
+  // One more frame once these are committed: the resting shadow, or the screens' panels, which place themselves in a frame.
+  useEffect(() => invalidate(), [moving, opened, gen])
 
   // The invisible hit spheres are raycast even through a shut lid or the back, so
   // a button only counts once the intro is over and it is what the ray meets first.
@@ -704,6 +710,7 @@ function Device({ drag, still, lit, freeze, onPress, onButton, onOpened, registe
       mat.emissiveIntensity = kind === 'dpad' ? 0.6 : 1.2
     }
     gl.domElement.style.cursor = kind ? 'pointer' : ''
+    invalidate()
   }
   // The D-pad's four directions: where the tap's ray meets the pad's face plane,
   // seen from the pad's centre along the lower screen's own right and up, whichever
@@ -841,6 +848,7 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
     caseUniforms.uMark.value.set(c.mark)
     caseUniforms.uUse.value = c.key === 'black' ? 0 : 1
     // For the headless checks: the shell's colour as the material has it now, or 'no-shell' if no shell material has compiled the tint.
+    invalidate()
     labHooks().caseColor = () => (!shellCompiled ? 'no-shell' : caseUniforms.uUse.value ? caseUniforms.uCase.value.getHexString() : 'model')
   }, [caseKey])
   const drag = useRef<Drag>({ active: false, id: -1, x: 0, y: 0, yaw: 0, pitch: 0 })
@@ -852,6 +860,9 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
   // A weak GPU (an older phone at 2x or 3x) that can't keep up: one step down to dpr 1, never back up, so it doesn't flicker.
   const [slow, setSlow] = useState(false)
   const origin = useRef({ x: 0, y: 0 })
+  // With less motion nothing drifts, so the scene is only drawn when something changes it. Whatever changes it outside
+  // React's props (a ref, a material, a uniform) calls invalidate().
+  const rest = useLessMotion()
   // Decided at load: with less motion the model starts open and skips the intro. See the lab rules in console.ts.
   const still = useMemo(() => lessMotion(), [])
   // Lab-only debug: ?freeze=<ms> pins the opening animation at that moment.
@@ -863,6 +874,8 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
   const lit = useConsoleValue(c, s => s.phase !== 'off')
   const [topEl, setTopEl] = useState<HTMLElement | null>(null)
   const [bottomEl, setBottomEl] = useState<HTMLElement | null>(null)
+  // The panels mount in their own React roots, after the frame that would have placed them.
+  useEffect(() => invalidate(), [topEl, bottomEl])
   const [gen, setGen] = useState(0)
   // The canvas's context-lost and -restored listeners, dropped with the scene, and the grace timer a lost context starts.
   const restored = useRef<AbortController | null>(null)
@@ -894,6 +907,7 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
         d.id = e.pointerId
         d.x = 0
         d.y = 0
+        invalidate()
         origin.current = { x: e.clientX, y: e.clientY }
       }}
       onPointerMove={e => {
@@ -917,7 +931,7 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
       }}
     >
       <Canvas
-        frameloop={compiled ? 'always' : 'never'}
+        frameloop={!compiled ? 'never' : rest ? 'demand' : 'always'}
         // Software GL fills every pixel on the CPU, so there it draws fewer of them (a little softer; about a fifth off each frame headless).
         dpr={software ? 0.75 : slow ? 1 : [1, 2]}
         onCreated={({ gl }) => {
@@ -954,7 +968,8 @@ export default function DsiScene({ console: c, onPress, onOpened, registerSkip, 
         camera={{ position: [0, 2.6, 6.2], fov: 30 }}
         gl={{ alpha: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.05, outputColorSpace: SRGBColorSpace }}
       >
-        {!software && !slow && <PerformanceMonitor onDecline={() => setSlow(true)} />}
+        {/* Not while drawing on demand: the gaps between frames would read as a slow GPU. */}
+        {!software && !slow && !rest && <PerformanceMonitor onDecline={() => setSlow(true)} />}
         <Level3D night={night} prebuild={prebuild} onBuilt={levelBuilt} />
         {/* Studio lighting. A low key from the left rakes across the plastic so edges and engraving catch it; the rest of the light is in the environment below, as a few hard-edged softboxes whose reflections run along the edges. Almost no flat fill, so the black stays black and keeps its shape. */}
         <hemisphereLight args={['#eaf4ff', '#8fa7b8', 0.08]} />
