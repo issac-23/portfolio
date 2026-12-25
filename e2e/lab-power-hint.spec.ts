@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures'
+import { keepMotion } from './helpers/dsi'
 // Types window.__dsiLab.
 import type {} from '../components/dsi/lab/labHooks'
 
@@ -37,6 +38,7 @@ test('the Press POWER hint shows while the console is off and goes once it is on
 })
 
 test("the system's reduced-motion preference, changed mid-visit, stops the hint's nudge and the clouds, and lets them go again", async ({ page }) => {
+  await keepMotion(page)
   await page.goto('/')
   const hint = page.getByTestId('power-hint')
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })

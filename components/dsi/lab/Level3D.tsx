@@ -42,6 +42,7 @@ import { useLessMotion } from '@/components/dsi/prefs'
 import { CAMERA_ELEVATION, INTRO_ELEVATION } from './camera'
 import { labHooks } from './labHooks'
 import { levelTextures, rng } from './levelTextures'
+import { softwareGL } from './softwareGL'
 
 /**
  * A little platformer level behind the DSi: a brick path winding away over a
@@ -242,11 +243,6 @@ interface LightU {
   uRim: { value: Color }
   uSunDir: { value: Vector3 }
   uToLevel: { value: Matrix3 }
-}
-/** Software GL (SwiftShader, llvmpipe, a blocklisted GPU) shades every pixel on the CPU: the level is drawn lighter there (see `lite`). */
-export function softwareGL(c: WebGLRenderingContext | WebGL2RenderingContext) {
-  const ext = c.getExtension('WEBGL_debug_renderer_info')
-  return /swiftshader|basic render|llvmpipe|softpipe|software/i.test(String(c.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : c.RENDERER)))
 }
 /** Software GL only (`lite`): matte things drawn unlit, shaded by the same sky, sun and rim terms, instead of a physically based pass over five lights. */
 function matteShader(m: MeshBasicMaterial, u: LightU) {

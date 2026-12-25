@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { APPS } from './helpers/dsi'
+import { APPS, keepMotion } from './helpers/dsi'
 import type { ButtonSpot } from '../components/dsi/lab/labHooks'
 import type { Button } from '../components/dsi/input'
 
@@ -257,6 +257,7 @@ test('System Settings ends in a Credits row with the model attribution on the up
 
 test('Reduce motion switched on in the lab System Settings stops the clouds drifting at once, and off lets them go again', async ({ page }) => {
   // Not openLab: with the device asking for reduced motion the level is still from the start, and nothing would drift to stop.
+  await keepMotion(page)
   await page.goto('/')
   await page.waitForFunction(() => document.querySelector('canvas')?.dataset.phase === 'open', null, { timeout: 120_000 })
   await expect.poll(() => page.evaluate(() => typeof window.__dsiLab?.pressButton), { timeout: 30_000 }).toBe('function')

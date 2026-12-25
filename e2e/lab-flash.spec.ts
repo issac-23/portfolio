@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures'
+import { keepMotion } from './helpers/dsi'
 
 /**
  * The white flash on launch plays on both screens of the 3D lab's console,
@@ -7,6 +8,7 @@ import { expect, test } from './fixtures'
  */
 
 test.beforeEach(async ({ page }) => {
+  await keepMotion(page)
   await page.route('**/api/spotify/now-playing', r =>
     r.fulfill({ contentType: 'application/json', body: '{"isPlaying":false,"recentTracks":[]}' }),
   )
