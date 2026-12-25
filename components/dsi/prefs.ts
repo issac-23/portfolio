@@ -64,9 +64,18 @@ export function getMotion(): MotionChoice {
   return read(MOTION_KEY) === 'reduce' ? 'reduce' : 'auto'
 }
 
+// Set when the browser has no GPU to animate with (HomeConsole). Not a choice, so it is never saved.
+let cannotAnimate = false
+
+export function reduceMotionForVisit() {
+  cannotAnimate = true
+  document.documentElement.dataset.motion = 'reduce'
+  emit()
+}
+
 export function setMotion(choice: MotionChoice) {
   write(MOTION_KEY, choice === 'reduce' ? 'reduce' : null)
-  if (choice === 'reduce') document.documentElement.dataset.motion = 'reduce'
+  if (choice === 'reduce' || cannotAnimate) document.documentElement.dataset.motion = 'reduce'
   else delete document.documentElement.dataset.motion
   emit()
 }
@@ -82,9 +91,9 @@ export function setSfx(choice: SfxChoice) {
 
 const REDUCED = '(prefers-reduced-motion: reduce)'
 
-/** True when either the DSi's setting or the system asks for less motion. Rule c in console.ts, and the lab's. */
+/** True when the DSi's setting or the system asks for less motion, or there is no GPU to animate with. Rule c in console.ts, and the lab's. */
 export function lessMotion() {
-  return getMotion() === 'reduce' || window.matchMedia(REDUCED).matches
+  return cannotAnimate || getMotion() === 'reduce' || window.matchMedia(REDUCED).matches
 }
 
 // Follows both sources: the setting's own listeners and the system's media query.
