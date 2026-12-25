@@ -8,6 +8,8 @@ import { expect, test } from './fixtures'
  * default run and CI.
  */
 test('without WebGL, / shows the 2D console and nothing of the 3D one', async ({ page }) => {
+  const models: string[] = []
+  page.on('request', r => r.url().endsWith('.glb') && models.push(r.url()))
   await page.goto('/')
   await page.locator('.dsi-stage .dsi-rail[data-ready]').waitFor({ state: 'attached', timeout: 20_000 })
   await expect(page.locator('.dsi-stage .dsi-device')).toBeVisible()
@@ -18,6 +20,7 @@ test('without WebGL, / shows the 2D console and nothing of the 3D one', async ({
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Issac Ip — CS + Economics at Northeastern')
   await expect(page.getByRole('navigation', { name: 'Shortcuts' }).getByRole('link')).toHaveText(['Resume', 'Plain view'])
   await expect(page.locator('.dsi-disclaimer')).toHaveCount(0)
+  expect(models, 'the 3D model is not downloaded').toEqual([])
   // The fixture fails the test on any console error or uncaught exception.
 })
 
