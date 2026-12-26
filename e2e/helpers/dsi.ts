@@ -139,3 +139,20 @@ export async function openApp(page: Page, app: AppName) {
   await page.locator('.dsi-app-lower').waitFor()
   await expect.poll(() => effectsEmpty(page)).toEqual([0, 0])
 }
+
+/**
+ * Keeps the 3D DSi's motion where WebGL is drawn in software (CI), for a test about that motion: the home page's
+ * first look at the renderer sees a GPU, and the scene's own after it sees the truth. Call it before the page loads.
+ */
+export const keepMotion = (page: Page) =>
+  page.addInitScript(() => {
+    const p = WebGL2RenderingContext.prototype
+    const get = p.getParameter
+    let first = true
+    p.getParameter = function (name) {
+      // 0x9246 is UNMASKED_RENDERER_WEBGL, which softwareGL() reads.
+      if (name !== 0x9246 || !first) return get.call(this, name)
+      first = false
+      return 'a GPU'
+    }
+  })

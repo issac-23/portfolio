@@ -3,11 +3,15 @@
 import { Component, useEffect, useState, type ReactNode } from 'react'
 import DsiLab, { LabFrame } from './lab/DsiLab'
 import LoadingScreen from './lab/LoadingScreen'
+import { softwareGL } from './lab/softwareGL'
+import { reduceMotionForVisit } from './prefs'
 
 // three dropped WebGL 1 in r163, so only a WebGL 2 context can draw the scene.
 const hasWebGL2 = () => {
   try {
     const gl = document.createElement('canvas').getContext('webgl2')
+    // With no GPU a frame takes most of a second on every core, so the intro ran for a minute and the page never went quiet.
+    if (gl && softwareGL(gl)) reduceMotionForVisit()
     // Hand the probe's context straight back, so it never competes with the scene's.
     gl?.getExtension('WEBGL_lose_context')?.loseContext()
     return !!gl
