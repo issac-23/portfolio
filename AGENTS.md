@@ -13,7 +13,7 @@ extra dependency) cover the Spotify route and the weekly counts: run them with
 `npm run test:unit` (Node 22.18+, no browser or build), type-check with
 `npm run typecheck:unit`. The e2e fixture stubs WebGL out, so every spec gets the
 2D console unless it sets `webgl: true`. The 3D DSi's `e2e/lab-*.spec.ts` (which do) are skipped there and
-in CI, except `lab-smoke`, its own step in every PR's checks; run them with `npm run test:e2e:lab`. Locally on Windows they draw WebGL on the GPU
+in CI, except `lab-smoke`, its own job in every PR's checks; run them with `npm run test:e2e:lab`. Locally on Windows they draw WebGL on the GPU
 (ANGLE D3D11); `E2E_SOFTWARE_GL=1` keeps the software renderer CI uses.
 
 Extra worktrees: `npm run worktree:add -- <name>` and `npm run worktree:remove -- <name> [--delete-branch]` keep the shared `node_modules` junction safe (never `git worktree remove --force` it).

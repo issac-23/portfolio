@@ -2,7 +2,7 @@ import { expect, test } from './fixtures'
 import { APPS } from './helpers/dsi'
 
 /**
- * The one 3D check every PR runs (its own step in checks.yml; the rest of the
+ * The one 3D check every PR runs (its own job in checks.yml; the rest of the
  * lab runs weekly in lab.yml): / draws the 3D DSi, POWER turns it on, and the
  * menu comes up. Kept to that so it stays cheap under CI's software WebGL.
  */

@@ -9,8 +9,9 @@ on:
 permissions:
   contents: read
 
+# The jobs run side by side; build-and-test at the bottom is the one required check.
 jobs:
-  build-and-test:
+  static:
     runs-on: ubuntu-latest
 
     steps:
@@ -24,42 +25,71 @@ jobs:
 
       - run: npm ci
 
+      - run: npm run lint
+
+      - run: npm run typecheck:unit
+
+      # Kept out of the app's tsconfig so a test can never break next build,
+      # which means nothing else type-checks it.
+      - run: npm run typecheck:e2e
+
+      - run: npm run test:unit
+
+  e2e:
+    name: e2e (${{ matrix.suite }})
+    runs-on: ubuntu-latest
+    strategy:
+      # One shard's failure must not hide another's.
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: '1', args: '--shard=1/3' }
+          - { suite: '2', args: '--shard=2/3' }
+          - { suite: '3', args: '--shard=3/3' }
+          # The shards stub WebGL out, so they only see the 2D console. This one
+          # draws the 3D DSi at / in software WebGL, as the lab suite does
+          # (playwright.config.ts), and checks POWER brings up the menu.
+          - { suite: '3D smoke', args: 'lab-smoke', lab: '1' }
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
       # Only Chromium. The e2e suite is all that runs here, and
       # playwright.config.ts only defines Chromium projects; installing all three
       # browsers roughly triples the step.
       - name: Install Chromium for Playwright
         run: npx playwright install --with-deps chromium
 
-      # Lint before build: it is the fastest signal and does not need a server.
-      - run: npm run lint
-
-      - run: npm run typecheck:unit
-
-      - run: npm run test:unit
-
       - run: npm run build
-
-      # Kept out of the app's tsconfig so a test can never break next build,
-      # which means nothing else type-checks it.
-      - run: npm run typecheck:e2e
 
       # Starts its own next start on 3100 against the build above.
       - name: End-to-end tests
-        run: npx playwright test
-
-      # The steps above stub WebGL out, so they only see the 2D console. This one
-      # draws the 3D DSi at / in software WebGL, as the lab suite does
-      # (playwright.config.ts), and checks POWER brings up the menu.
-      - name: 3D smoke test
-        run: npx playwright test lab-smoke
+        run: npx playwright test ${{ matrix.args }}
         timeout-minutes: 10
         env:
-          E2E_LAB: '1'
+          E2E_LAB: ${{ matrix.lab }}
 
       - name: Keep the trace when e2e fails
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-traces
+          name: playwright-traces-${{ matrix.suite }}
           path: test-results/
           retention-days: 7
+
+  # The "Protect main" ruleset requires a check with exactly this name. always(),
+  # because a skipped required check counts as passed.
+  build-and-test:
+    if: always()
+    needs: [static, e2e]
+    runs-on: ubuntu-latest
+
+    steps:
+      - run: test "${{ needs.static.result }} ${{ needs.e2e.result }}" = "success success"
