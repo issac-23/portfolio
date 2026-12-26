@@ -35,11 +35,14 @@ const readMuted = () => {
   }
 }
 
+// Starts the model's download from the HTML, so it runs alongside the scene's code instead of after it (three's loader
+// picks this response up). Low priority, so on a slow line it does not hold up that code. A script, not a <link>, so a
+// browser without WebGL 2, which gets the 2D console, never downloads 1 MB it cannot draw.
+const preloadModel = `(function(){try{var g=document.createElement('canvas').getContext('webgl2');if(!g)return;var x=g.getExtension('WEBGL_lose_context');if(x)x.loseContext();var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.fetchPriority='low';l.href='/models/dsi.glb';document.head.appendChild(l)}catch(e){}})()`
+
 /**
- * The page around the scene: the night sky, and the model's download started
- * from the HTML, so it runs alongside the scene's code instead of after it
- * (three's loader picks this response up). Low priority, so on a slow line it
- * does not hold up that code. Drawn on its own while the host asks for WebGL.
+ * The page around the scene: the night sky. Drawn on its own while the host
+ * asks for WebGL.
  */
 export function LabFrame({ night = true, children }: { night?: boolean; children: ReactNode }) {
   return (
@@ -49,7 +52,7 @@ export function LabFrame({ night = true, children }: { night?: boolean; children
       className="dsi-lab relative h-[100svh] w-full overflow-hidden font-sans"
       style={{ background: night ? '#0d1830' : 'linear-gradient(180deg, #a9cbee 0%, #bad6f2 35%, #cbe1f4 65%, #dcebf4 100%)' }}
     >
-      <link rel="preload" href="/models/dsi.glb" as="fetch" crossOrigin="anonymous" fetchPriority="low" />
+      <script dangerouslySetInnerHTML={{ __html: preloadModel }} />
       {children}
     </main>
   )

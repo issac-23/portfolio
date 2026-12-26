@@ -28,6 +28,7 @@ test('slot widths do not change when the rounded font swaps in', async ({ page }
     }).observe(document, { childList: true, subtree: true })
   })
   await page.goto('/')
+  await page.waitForFunction(() => (window as unknown as { __firstWidths: number[] | null }).__firstWidths)
   await page.evaluate(() => document.fonts.ready)
 
   const { first, after } = await page.evaluate(() => ({
@@ -124,6 +125,7 @@ test('re-centres when the screen resizes without a window resize', async ({ page
 
 test('the device fits the viewport without the page scrolling', async ({ page }) => {
   await page.goto('/')
+  await page.locator('.dsi-device').waitFor()
   const r = await page.evaluate(() => {
     const de = document.documentElement
     const d = document.querySelector('.dsi-device')!.getBoundingClientRect()
@@ -143,6 +145,7 @@ test.describe('short laptop screens', () => {
       test.skip(test.info().project.name !== 'desktop', 'sets its own viewport, once is enough')
       await page.setViewportSize({ width: w, height: h })
       await page.goto('/')
+      await page.locator('.dsi-device').waitFor()
       const scrolls = await page.evaluate(
         () => document.documentElement.scrollHeight > document.documentElement.clientHeight + 1,
       )

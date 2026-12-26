@@ -94,6 +94,7 @@ test('Reduce motion turns off every effect from then on, and is remembered @desk
 
   await page.goto('/')
   expect(await page.evaluate(() => document.documentElement.dataset.motion)).toBe('reduce')
+  await page.locator('.dsi-rail').first().waitFor()
   const railTransition = await page.evaluate(() => getComputedStyle(document.querySelector('.dsi-rail')!).transitionDuration)
   expect(railTransition).toBe('0s')
 })
