@@ -38,8 +38,8 @@ export const projects: Project[] = [
   },
   {
     title: 'tally',
-    description: 'Full-stack personal finance tracker with color-coded runway forecasting. Logs expenses by category and merchant, projects how long your savings last at the current burn rate, and calculates a sustainable monthly budget from your income.',
-    tags: ['Next.js', 'TypeScript', 'Tailwind', 'Supabase'],
+    description: 'Full-stack personal finance tracker that projects how long your savings last at your current spending. Taken from idea to a deployed app across 65 reviewed pull requests. Its 259 tests caught a UTC timezone bug in the runway math, and Postgres Row Level Security behind Google OAuth keeps each user\'s data their own.',
+    tags: ['Next.js', 'TypeScript', 'Supabase', 'Vitest'],
     url: 'https://tally-issac.vercel.app/',
     github: 'https://github.com/issac-23/tally',
     status: 'live',
