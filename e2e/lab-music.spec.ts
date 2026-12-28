@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { LabHooks } from '../components/dsi/lab/labHooks'
+import { keepMotion } from './helpers/dsi'
 
 // The lab keeps its music loop's flag on window.__dsiLab.musicPlaying. The 3D
 // POWER button and the screen-reader button both end in the same `press`, so
@@ -35,6 +36,8 @@ test('powering off the lab console stops the music, powering on starts it again'
 })
 
 test('a POWER press the console ignores mid-launch leaves the music playing', async ({ page }) => {
+  // With no GPU (CI) the launch is skipped as less motion, so there is no launch to land the press in.
+  await keepMotion(page)
   await page.goto('/')
   await ready(page)
   const toggle = page.getByRole('button', { name: /^Power (on|off)$/ })

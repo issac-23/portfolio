@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures'
+import { keepMotion } from './helpers/dsi'
 // Types window.__dsiLab.
 import type {} from '../components/dsi/lab/labHooks'
 
@@ -12,6 +13,8 @@ const pose = (page: import('@playwright/test').Page) =>
   page.evaluate(() => window.__dsiLab!.introPose!())
 const phase = (page: import('@playwright/test').Page) =>
   page.evaluate(() => document.querySelector('canvas')?.dataset.phase ?? null)
+
+test.beforeEach(({ page }) => keepMotion(page))
 
 test('frozen at 0 ms the DSi is shut and facing away, with no hint', async ({ page }) => {
   await page.goto('/?freeze=0')
